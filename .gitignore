@@ -1,0 +1,15 @@
+# Local transfer notes
+CODEX_TRANSFER_HANDOFF.zh-Hans.txt
+
+# Local release archives and packaged output
+/archive/
+/release/
+/native/publish/
+
+# Build and test output
+/native/obj/
+/native/publish/_fulltest_*/
+*.obj
+*.pdb
+*.ilk
+*.log

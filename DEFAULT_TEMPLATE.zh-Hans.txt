@@ -7,14 +7,15 @@
 ##等号右侧的内容会按原样保留。开头和结尾的空格也属于配置值。控制字段会忽略两侧空格。
 ##Mode 只能填写 0、1、2。Enable、Run、Show、UseRelativePath、AddReg、RegImported 等数字开关只能填写 0 或 1。
 ##如果配置无法修复，请先备份它，再删除它。程序下次运行会释放默认配置。
-##相对路径字段只替换当前模式变量。绝对路径字段、启动参数和自定义工作目录也支持 Windows 环境变量和 %XHLROOT%。
+##相对路径字段只替换当前模式变量。Windows 解析后的真实目标也必须仍在 EXE 目录内。绝对路径字段、启动参数和自定义工作目录也支持 Windows 环境变量和 %XHLROOT%。自定义工作目录可以是绝对路径；如果展开后仍是相对路径，真实目标必须仍在 EXE 目录内。
 ##变量不用于 Mode、Language、Show、Type、Run、UseRelativePath、HeightScale、Variable、WorkingDirectoryMode 等控制字段。
 ##注册表导入使用当前用户权限。HKCU 通常不需要管理员权限。HKLM、HKCR 等系统区域通常需要以管理员身份运行 EXE。
+##注册表文件可使用 UTF-8、UTF-16 LE，或系统默认代码页。导入时会使用临时 UTF-16 LE 副本，原文件不会被修改。最大约 16 MB。
 
 [Launcher]
 Title=启动器
 ##编辑模式和窗口模式使用的窗口标题，最多 32 个字符。
-Version=1.0.3.0
+Version=1.0.9.0
 ##显示在标题后面的版本文字，最多 32 个字符，可以填写任意文字。
 Language=zh-Hans
 ##界面语言。en-US 表示英文，zh-Hans 表示简体中文，zh-Hant 表示繁体中文，可选值是 en-US、zh-Hans 和 zh-Hant。
@@ -23,7 +24,7 @@ Mode=0
 SplashEnable=0
 ##启动图开关。0=关闭，1=启用。启用但路径为空或无效时会静默跳过。
 SplashUseRelativePath=1
-##启动图路径类型。1=相对路径，以 EXE 所在目录为基准；0=绝对路径。
+##启动图路径类型。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 SplashImage=
 ##PNG 启动图路径。只支持 PNG，支持透明通道。
 SplashDurationMs=1000
@@ -73,21 +74,21 @@ Value=
 AddReg=0
 ##可选 0 或 1。1 表示静默模式导入 RegFileName 指定的 .reg 文件。
 UseRelativePath=1
-##注册表路径类型。1=相对路径，0=绝对路径。
+##注册表路径类型。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 RegFileName=
-##注册表路径，必须是存在的 .reg 文件。
+##注册表路径，必须是存在的 .reg 文件。文件可使用 UTF-8、UTF-16 LE，或系统默认代码页。最大约 16 MB。
 RegImported=0
 ##标记为已导入。0=允许导入，1=跳过导入。成功导入后程序会写成 1。
 WorkingDirectoryMode=TargetDir
 ##注册表导入的工作目录。可选 TargetDir、LauncherDir、Custom。
 WorkingDirectory=
-##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用，最终必须是存在的文件夹。
+##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。可以是绝对路径；如果展开后仍是相对路径，真实目标必须仍在 EXE 目录内。最终必须是存在的文件夹。
 
 [Mode1.Run1]
 Run=0
 ##可选 0 或 1。1 表示静默模式执行运行项 1。
 UseRelativePath=1
-##路径类型。1=相对路径，0=绝对路径。
+##路径类型。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 FileName=
 ##文件路径，必须是存在的文件。文件夹路径会跳过。
 Arguments=
@@ -95,13 +96,13 @@ Arguments=
 WorkingDirectoryMode=TargetDir
 ##工作目录模式。可选 TargetDir、LauncherDir、Custom。
 WorkingDirectory=
-##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用，最终必须是存在的文件夹。
+##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。可以是绝对路径；如果展开后仍是相对路径，真实目标必须仍在 EXE 目录内。最终必须是存在的文件夹。
 
 [Mode1.Run2]
 Run=0
 ##可选 0 或 1。1 表示静默模式执行运行项 2。
 UseRelativePath=1
-##路径类型。1=相对路径，0=绝对路径。
+##路径类型。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 FileName=
 ##文件路径，必须是存在的文件。文件夹路径会跳过。
 Arguments=
@@ -109,13 +110,13 @@ Arguments=
 WorkingDirectoryMode=TargetDir
 ##工作目录模式。可选 TargetDir、LauncherDir、Custom。
 WorkingDirectory=
-##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用，最终必须是存在的文件夹。
+##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。可以是绝对路径；如果展开后仍是相对路径，真实目标必须仍在 EXE 目录内。最终必须是存在的文件夹。
 
 [Mode1.Run3]
 Run=0
 ##可选 0 或 1。1 表示静默模式执行运行项 3。
 UseRelativePath=1
-##路径类型。1=相对路径，0=绝对路径。
+##路径类型。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 FileName=
 ##文件路径，必须是存在的文件。文件夹路径会跳过。
 Arguments=
@@ -123,13 +124,13 @@ Arguments=
 WorkingDirectoryMode=TargetDir
 ##工作目录模式。可选 TargetDir、LauncherDir、Custom。
 WorkingDirectory=
-##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用，最终必须是存在的文件夹。
+##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。可以是绝对路径；如果展开后仍是相对路径，真实目标必须仍在 EXE 目录内。最终必须是存在的文件夹。
 
 [Mode1.Run4]
 Run=0
 ##可选 0 或 1。1 表示静默模式执行运行项 4。
 UseRelativePath=1
-##路径类型。1=相对路径，0=绝对路径。
+##路径类型。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 FileName=
 ##文件路径，必须是存在的文件。文件夹路径会跳过。
 Arguments=
@@ -137,13 +138,13 @@ Arguments=
 WorkingDirectoryMode=TargetDir
 ##工作目录模式。可选 TargetDir、LauncherDir、Custom。
 WorkingDirectory=
-##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用，最终必须是存在的文件夹。
+##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。可以是绝对路径；如果展开后仍是相对路径，真实目标必须仍在 EXE 目录内。最终必须是存在的文件夹。
 
 [Mode1.Run5]
 Run=0
 ##可选 0 或 1。1 表示静默模式执行运行项 5。
 UseRelativePath=1
-##路径类型。1=相对路径，0=绝对路径。
+##路径类型。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 FileName=
 ##文件路径，必须是存在的文件。文件夹路径会跳过。
 Arguments=
@@ -151,9 +152,133 @@ Arguments=
 WorkingDirectoryMode=TargetDir
 ##工作目录模式。可选 TargetDir、LauncherDir、Custom。
 WorkingDirectory=
-##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用，最终必须是存在的文件夹。
+##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。可以是绝对路径；如果展开后仍是相对路径，真实目标必须仍在 EXE 目录内。最终必须是存在的文件夹。
 
-##窗口模式变量由输入框元素写入。Variable=1 到 6 对应 %XHLM2V1% 到 %XHLM2V6%。替换后的运行时文本最多 32767 个 UTF-16 字符。
+##模式 2 变量是临时值，运行时不会写回本文件。
+##%XHLM2V1% 到 %XHLM2V6% 是输入框变量。只有用户点击输入框右侧对勾时才会改变。
+##%XHLM2V7% 到 %XHLM2V12% 是按钮变量，初始值为 0，由按钮点击改变。
+##模式 2 变量变化后，窗口中引用该变量的文字、文本框、读取文本文件的文本框、表格和按钮文字会立即刷新。
+##启用的变量与标准答案严格一致时，会把 TargetElement 指向的按钮设为 TargetActive。空格和大小写都必须一致。
+
+[Mode2.Variable1]
+Enable=0
+##可选 0 或 1。1 表示启用 %XHLM2V1% 的运行时替换和变量规则。未启用时会按普通文字处理。
+Answer=
+##标准答案。输入框变量使用严格文字匹配。按钮变量通常填写 1、2、3 这类整数。
+TargetElement=0
+##目标按钮元素编号。0 表示无目标。如果目标不存在，或目标不是按钮，不会发生变化。
+TargetActive=1
+##可选 0 或 1。标准答案命中后，将目标按钮设置为这个激活状态。
+
+[Mode2.Variable2]
+Enable=0
+##可选 0 或 1。1 表示启用 %XHLM2V2% 的运行时替换和变量规则。未启用时会按普通文字处理。
+Answer=
+##标准答案。输入框变量使用严格文字匹配。按钮变量通常填写 1、2、3 这类整数。
+TargetElement=0
+##目标按钮元素编号。0 表示无目标。如果目标不存在，或目标不是按钮，不会发生变化。
+TargetActive=1
+##可选 0 或 1。标准答案命中后，将目标按钮设置为这个激活状态。
+
+[Mode2.Variable3]
+Enable=0
+##可选 0 或 1。1 表示启用 %XHLM2V3% 的运行时替换和变量规则。未启用时会按普通文字处理。
+Answer=
+##标准答案。输入框变量使用严格文字匹配。按钮变量通常填写 1、2、3 这类整数。
+TargetElement=0
+##目标按钮元素编号。0 表示无目标。如果目标不存在，或目标不是按钮，不会发生变化。
+TargetActive=1
+##可选 0 或 1。标准答案命中后，将目标按钮设置为这个激活状态。
+
+[Mode2.Variable4]
+Enable=0
+##可选 0 或 1。1 表示启用 %XHLM2V4% 的运行时替换和变量规则。未启用时会按普通文字处理。
+Answer=
+##标准答案。输入框变量使用严格文字匹配。按钮变量通常填写 1、2、3 这类整数。
+TargetElement=0
+##目标按钮元素编号。0 表示无目标。如果目标不存在，或目标不是按钮，不会发生变化。
+TargetActive=1
+##可选 0 或 1。标准答案命中后，将目标按钮设置为这个激活状态。
+
+[Mode2.Variable5]
+Enable=0
+##可选 0 或 1。1 表示启用 %XHLM2V5% 的运行时替换和变量规则。未启用时会按普通文字处理。
+Answer=
+##标准答案。输入框变量使用严格文字匹配。按钮变量通常填写 1、2、3 这类整数。
+TargetElement=0
+##目标按钮元素编号。0 表示无目标。如果目标不存在，或目标不是按钮，不会发生变化。
+TargetActive=1
+##可选 0 或 1。标准答案命中后，将目标按钮设置为这个激活状态。
+
+[Mode2.Variable6]
+Enable=0
+##可选 0 或 1。1 表示启用 %XHLM2V6% 的运行时替换和变量规则。未启用时会按普通文字处理。
+Answer=
+##标准答案。输入框变量使用严格文字匹配。按钮变量通常填写 1、2、3 这类整数。
+TargetElement=0
+##目标按钮元素编号。0 表示无目标。如果目标不存在，或目标不是按钮，不会发生变化。
+TargetActive=1
+##可选 0 或 1。标准答案命中后，将目标按钮设置为这个激活状态。
+
+[Mode2.Variable7]
+Enable=0
+##可选 0 或 1。1 表示启用 %XHLM2V7% 的运行时替换和变量规则。未启用时会按普通文字处理。
+Answer=0
+##标准答案。输入框变量使用严格文字匹配。按钮变量通常填写 1、2、3 这类整数。
+TargetElement=0
+##目标按钮元素编号。0 表示无目标。如果目标不存在，或目标不是按钮，不会发生变化。
+TargetActive=1
+##可选 0 或 1。标准答案命中后，将目标按钮设置为这个激活状态。
+
+[Mode2.Variable8]
+Enable=0
+##可选 0 或 1。1 表示启用 %XHLM2V8% 的运行时替换和变量规则。未启用时会按普通文字处理。
+Answer=0
+##标准答案。输入框变量使用严格文字匹配。按钮变量通常填写 1、2、3 这类整数。
+TargetElement=0
+##目标按钮元素编号。0 表示无目标。如果目标不存在，或目标不是按钮，不会发生变化。
+TargetActive=1
+##可选 0 或 1。标准答案命中后，将目标按钮设置为这个激活状态。
+
+[Mode2.Variable9]
+Enable=0
+##可选 0 或 1。1 表示启用 %XHLM2V9% 的运行时替换和变量规则。未启用时会按普通文字处理。
+Answer=0
+##标准答案。输入框变量使用严格文字匹配。按钮变量通常填写 1、2、3 这类整数。
+TargetElement=0
+##目标按钮元素编号。0 表示无目标。如果目标不存在，或目标不是按钮，不会发生变化。
+TargetActive=1
+##可选 0 或 1。标准答案命中后，将目标按钮设置为这个激活状态。
+
+[Mode2.Variable10]
+Enable=0
+##可选 0 或 1。1 表示启用 %XHLM2V10% 的运行时替换和变量规则。未启用时会按普通文字处理。
+Answer=0
+##标准答案。输入框变量使用严格文字匹配。按钮变量通常填写 1、2、3 这类整数。
+TargetElement=0
+##目标按钮元素编号。0 表示无目标。如果目标不存在，或目标不是按钮，不会发生变化。
+TargetActive=1
+##可选 0 或 1。标准答案命中后，将目标按钮设置为这个激活状态。
+
+[Mode2.Variable11]
+Enable=0
+##可选 0 或 1。1 表示启用 %XHLM2V11% 的运行时替换和变量规则。未启用时会按普通文字处理。
+Answer=0
+##标准答案。输入框变量使用严格文字匹配。按钮变量通常填写 1、2、3 这类整数。
+TargetElement=0
+##目标按钮元素编号。0 表示无目标。如果目标不存在，或目标不是按钮，不会发生变化。
+TargetActive=1
+##可选 0 或 1。标准答案命中后，将目标按钮设置为这个激活状态。
+
+[Mode2.Variable12]
+Enable=0
+##可选 0 或 1。1 表示启用 %XHLM2V12% 的运行时替换和变量规则。未启用时会按普通文字处理。
+Answer=0
+##标准答案。输入框变量使用严格文字匹配。按钮变量通常填写 1、2、3 这类整数。
+TargetElement=0
+##目标按钮元素编号。0 表示无目标。如果目标不存在，或目标不是按钮，不会发生变化。
+TargetActive=1
+##可选 0 或 1。标准答案命中后，将目标按钮设置为这个激活状态。
 ##只读取 Element1 到 Element10。显示顺序固定为 Element1 到 Element10。Element11 和更高编号会被忽略。
 ##支持的 Type 值：Text、TextBox、TextFileBox、Input、OpenButton、MessageButton、RegButton、Table、CloseButton。
 ##表格只支持基础 CSV。第一行是表头。引号格式不正确时表格会显示为空。
@@ -163,22 +288,28 @@ Show=1
 ##可选 0 或 1。1 表示显示此元素。
 Type=TextBox
 ##元素类型。Show=1 时必须选择有效类型。建议在编辑模式中选择。
+Active=1
+##仅按钮元素使用。0 表示窗口打开时按钮不可点击；变量规则可以在运行中启用或禁用它。
+ClickVariable=0
+##仅按钮元素使用。0 表示无；7 到 12 表示按钮动作开始后改变 %XHLM2V7% 到 %XHLM2V12%。
+ClickDelta=1
+##仅按钮元素使用。按钮动作开始后加到 ClickVariable 的数值，可以是正数、0 或负数。
 HeightScale=1
 ##仅 TextBox、TextFileBox 和 Table 使用。可选 1、2、3。高倍率元素太多时窗口可能超过屏幕高度。
 Text=欢迎使用。\n请在编辑模式中修改这份模板。
 ##显示文字。TextBox 显示长文本，Text 显示一行，最多 512 个字符；按钮显示按钮文字，最多 512 个字符。Input、TextFileBox 和 Table 不使用此项。
 Variable=1
-##仅 Input 使用。可选 1 到 6，对应 %XHLM2V1% 到 %XHLM2V6%。多个输入框写同一变量时，元素编号靠后的会覆盖前面的值。
+##仅 Input 使用。可选 1 到 6，对应 %XHLM2V1% 到 %XHLM2V6%。只有点击右侧对勾后才会写入变量；左侧叉只清空输入框。
 Message=这是一条弹窗消息。\n可以用 \n 表示换行。
 ##仅 MessageButton 使用。必须写在一行里，用 \n 表示实际换行。
 RegFileName=
-##仅 RegButton 使用。填写存在的 .reg 文件，最终路径必须以 .reg 结尾。
+##仅 RegButton 使用。填写存在的 .reg 文件，最终路径必须以 .reg 结尾。文件可使用 UTF-8、UTF-16 LE，或系统默认代码页。最大约 16 MB。
 UseRelativePath=1
-##仅 RegButton 使用。1=相对路径，0=绝对路径。
+##仅 RegButton 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 WorkingDirectoryMode=TargetDir
 ##仅 RegButton 使用。可选 TargetDir、LauncherDir、Custom。
 WorkingDirectory=
-##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。
+##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。可以是绝对路径；如果展开后仍是相对路径，真实目标必须仍在 EXE 目录内。
 RegImportingText=
 ##仅 RegButton 使用。导入中显示在按钮上的文字。留空使用默认文字。
 RegSuccessMessage=
@@ -190,15 +321,15 @@ RegTimeoutMessage=
 CsvFileName=
 ##仅 Table 使用。CSV 路径，最终路径必须以 .csv 结尾。最多显示 20 列、1000 行。
 CsvUseRelativePath=1
-##仅 Table 使用。1=相对路径，0=绝对路径。
+##仅 Table 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 TextFileName=
 ##仅 TextFileBox 使用。文本文件路径。优先按 UTF-8 读取；不是有效 UTF-8 时按系统默认代码页读取。支持 CRLF 和 LF 换行。
 TextFileUseRelativePath=1
-##仅 TextFileBox 使用。1=相对路径，0=绝对路径。
+##仅 TextFileBox 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 Run1=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 1。
 UseRelativePath1=1
-##仅 OpenButton 使用。1 表示 FileName1 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName1 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName1=
 ##仅 OpenButton 使用。运行项 1 的文件路径。
 Arguments1=
@@ -210,7 +341,7 @@ WorkingDirectory1=
 Run2=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 2。
 UseRelativePath2=1
-##仅 OpenButton 使用。1 表示 FileName2 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName2 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName2=
 ##仅 OpenButton 使用。运行项 2 的文件路径。
 Arguments2=
@@ -222,7 +353,7 @@ WorkingDirectory2=
 Run3=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 3。
 UseRelativePath3=1
-##仅 OpenButton 使用。1 表示 FileName3 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName3 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName3=
 ##仅 OpenButton 使用。运行项 3 的文件路径。
 Arguments3=
@@ -234,7 +365,7 @@ WorkingDirectory3=
 Run4=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 4。
 UseRelativePath4=1
-##仅 OpenButton 使用。1 表示 FileName4 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName4 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName4=
 ##仅 OpenButton 使用。运行项 4 的文件路径。
 Arguments4=
@@ -246,7 +377,7 @@ WorkingDirectory4=
 Run5=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 5。
 UseRelativePath5=1
-##仅 OpenButton 使用。1 表示 FileName5 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName5 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName5=
 ##仅 OpenButton 使用。运行项 5 的文件路径。
 Arguments5=
@@ -261,22 +392,28 @@ Show=1
 ##可选 0 或 1。1 表示显示此元素。
 Type=Text
 ##元素类型。Show=1 时必须选择有效类型。建议在编辑模式中选择。
+Active=1
+##仅按钮元素使用。0 表示窗口打开时按钮不可点击；变量规则可以在运行中启用或禁用它。
+ClickVariable=0
+##仅按钮元素使用。0 表示无；7 到 12 表示按钮动作开始后改变 %XHLM2V7% 到 %XHLM2V12%。
+ClickDelta=1
+##仅按钮元素使用。按钮动作开始后加到 ClickVariable 的数值，可以是正数、0 或负数。
 HeightScale=1
 ##仅 TextBox、TextFileBox 和 Table 使用。可选 1、2、3。高倍率元素太多时窗口可能超过屏幕高度。
 Text=单行文本示例
 ##显示文字。TextBox 显示长文本，Text 显示一行，最多 512 个字符；按钮显示按钮文字，最多 512 个字符。Input、TextFileBox 和 Table 不使用此项。
 Variable=1
-##仅 Input 使用。可选 1 到 6，对应 %XHLM2V1% 到 %XHLM2V6%。多个输入框写同一变量时，元素编号靠后的会覆盖前面的值。
+##仅 Input 使用。可选 1 到 6，对应 %XHLM2V1% 到 %XHLM2V6%。只有点击右侧对勾后才会写入变量；左侧叉只清空输入框。
 Message=这是一条弹窗消息。\n可以用 \n 表示换行。
 ##仅 MessageButton 使用。必须写在一行里，用 \n 表示实际换行。
 RegFileName=
-##仅 RegButton 使用。填写存在的 .reg 文件，最终路径必须以 .reg 结尾。
+##仅 RegButton 使用。填写存在的 .reg 文件，最终路径必须以 .reg 结尾。文件可使用 UTF-8、UTF-16 LE，或系统默认代码页。最大约 16 MB。
 UseRelativePath=1
-##仅 RegButton 使用。1=相对路径，0=绝对路径。
+##仅 RegButton 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 WorkingDirectoryMode=TargetDir
 ##仅 RegButton 使用。可选 TargetDir、LauncherDir、Custom。
 WorkingDirectory=
-##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。
+##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。可以是绝对路径；如果展开后仍是相对路径，真实目标必须仍在 EXE 目录内。
 RegImportingText=
 ##仅 RegButton 使用。导入中显示在按钮上的文字。留空使用默认文字。
 RegSuccessMessage=
@@ -288,15 +425,15 @@ RegTimeoutMessage=
 CsvFileName=
 ##仅 Table 使用。CSV 路径，最终路径必须以 .csv 结尾。最多显示 20 列、1000 行。
 CsvUseRelativePath=1
-##仅 Table 使用。1=相对路径，0=绝对路径。
+##仅 Table 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 TextFileName=
 ##仅 TextFileBox 使用。文本文件路径。优先按 UTF-8 读取；不是有效 UTF-8 时按系统默认代码页读取。支持 CRLF 和 LF 换行。
 TextFileUseRelativePath=1
-##仅 TextFileBox 使用。1=相对路径，0=绝对路径。
+##仅 TextFileBox 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 Run1=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 1。
 UseRelativePath1=1
-##仅 OpenButton 使用。1 表示 FileName1 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName1 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName1=
 ##仅 OpenButton 使用。运行项 1 的文件路径。
 Arguments1=
@@ -308,7 +445,7 @@ WorkingDirectory1=
 Run2=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 2。
 UseRelativePath2=1
-##仅 OpenButton 使用。1 表示 FileName2 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName2 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName2=
 ##仅 OpenButton 使用。运行项 2 的文件路径。
 Arguments2=
@@ -320,7 +457,7 @@ WorkingDirectory2=
 Run3=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 3。
 UseRelativePath3=1
-##仅 OpenButton 使用。1 表示 FileName3 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName3 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName3=
 ##仅 OpenButton 使用。运行项 3 的文件路径。
 Arguments3=
@@ -332,7 +469,7 @@ WorkingDirectory3=
 Run4=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 4。
 UseRelativePath4=1
-##仅 OpenButton 使用。1 表示 FileName4 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName4 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName4=
 ##仅 OpenButton 使用。运行项 4 的文件路径。
 Arguments4=
@@ -344,7 +481,7 @@ WorkingDirectory4=
 Run5=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 5。
 UseRelativePath5=1
-##仅 OpenButton 使用。1 表示 FileName5 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName5 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName5=
 ##仅 OpenButton 使用。运行项 5 的文件路径。
 Arguments5=
@@ -359,22 +496,28 @@ Show=1
 ##可选 0 或 1。1 表示显示此元素。
 Type=Input
 ##元素类型。Show=1 时必须选择有效类型。建议在编辑模式中选择。
+Active=1
+##仅按钮元素使用。0 表示窗口打开时按钮不可点击；变量规则可以在运行中启用或禁用它。
+ClickVariable=0
+##仅按钮元素使用。0 表示无；7 到 12 表示按钮动作开始后改变 %XHLM2V7% 到 %XHLM2V12%。
+ClickDelta=1
+##仅按钮元素使用。按钮动作开始后加到 ClickVariable 的数值，可以是正数、0 或负数。
 HeightScale=1
 ##仅 TextBox、TextFileBox 和 Table 使用。可选 1、2、3。高倍率元素太多时窗口可能超过屏幕高度。
 Text=
 ##显示文字。TextBox 显示长文本，Text 显示一行，最多 512 个字符；按钮显示按钮文字，最多 512 个字符。Input、TextFileBox 和 Table 不使用此项。
 Variable=1
-##仅 Input 使用。可选 1 到 6，对应 %XHLM2V1% 到 %XHLM2V6%。多个输入框写同一变量时，元素编号靠后的会覆盖前面的值。
+##仅 Input 使用。可选 1 到 6，对应 %XHLM2V1% 到 %XHLM2V6%。只有点击右侧对勾后才会写入变量；左侧叉只清空输入框。
 Message=这是一条弹窗消息。\n可以用 \n 表示换行。
 ##仅 MessageButton 使用。必须写在一行里，用 \n 表示实际换行。
 RegFileName=
-##仅 RegButton 使用。填写存在的 .reg 文件，最终路径必须以 .reg 结尾。
+##仅 RegButton 使用。填写存在的 .reg 文件，最终路径必须以 .reg 结尾。文件可使用 UTF-8、UTF-16 LE，或系统默认代码页。最大约 16 MB。
 UseRelativePath=1
-##仅 RegButton 使用。1=相对路径，0=绝对路径。
+##仅 RegButton 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 WorkingDirectoryMode=TargetDir
 ##仅 RegButton 使用。可选 TargetDir、LauncherDir、Custom。
 WorkingDirectory=
-##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。
+##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。可以是绝对路径；如果展开后仍是相对路径，真实目标必须仍在 EXE 目录内。
 RegImportingText=
 ##仅 RegButton 使用。导入中显示在按钮上的文字。留空使用默认文字。
 RegSuccessMessage=
@@ -386,15 +529,15 @@ RegTimeoutMessage=
 CsvFileName=
 ##仅 Table 使用。CSV 路径，最终路径必须以 .csv 结尾。最多显示 20 列、1000 行。
 CsvUseRelativePath=1
-##仅 Table 使用。1=相对路径，0=绝对路径。
+##仅 Table 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 TextFileName=
 ##仅 TextFileBox 使用。文本文件路径。优先按 UTF-8 读取；不是有效 UTF-8 时按系统默认代码页读取。支持 CRLF 和 LF 换行。
 TextFileUseRelativePath=1
-##仅 TextFileBox 使用。1=相对路径，0=绝对路径。
+##仅 TextFileBox 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 Run1=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 1。
 UseRelativePath1=1
-##仅 OpenButton 使用。1 表示 FileName1 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName1 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName1=
 ##仅 OpenButton 使用。运行项 1 的文件路径。
 Arguments1=
@@ -406,7 +549,7 @@ WorkingDirectory1=
 Run2=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 2。
 UseRelativePath2=1
-##仅 OpenButton 使用。1 表示 FileName2 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName2 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName2=
 ##仅 OpenButton 使用。运行项 2 的文件路径。
 Arguments2=
@@ -418,7 +561,7 @@ WorkingDirectory2=
 Run3=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 3。
 UseRelativePath3=1
-##仅 OpenButton 使用。1 表示 FileName3 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName3 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName3=
 ##仅 OpenButton 使用。运行项 3 的文件路径。
 Arguments3=
@@ -430,7 +573,7 @@ WorkingDirectory3=
 Run4=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 4。
 UseRelativePath4=1
-##仅 OpenButton 使用。1 表示 FileName4 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName4 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName4=
 ##仅 OpenButton 使用。运行项 4 的文件路径。
 Arguments4=
@@ -442,7 +585,7 @@ WorkingDirectory4=
 Run5=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 5。
 UseRelativePath5=1
-##仅 OpenButton 使用。1 表示 FileName5 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName5 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName5=
 ##仅 OpenButton 使用。运行项 5 的文件路径。
 Arguments5=
@@ -457,22 +600,28 @@ Show=1
 ##可选 0 或 1。1 表示显示此元素。
 Type=OpenButton
 ##元素类型。Show=1 时必须选择有效类型。建议在编辑模式中选择。
+Active=1
+##仅按钮元素使用。0 表示窗口打开时按钮不可点击；变量规则可以在运行中启用或禁用它。
+ClickVariable=0
+##仅按钮元素使用。0 表示无；7 到 12 表示按钮动作开始后改变 %XHLM2V7% 到 %XHLM2V12%。
+ClickDelta=1
+##仅按钮元素使用。按钮动作开始后加到 ClickVariable 的数值，可以是正数、0 或负数。
 HeightScale=1
 ##仅 TextBox、TextFileBox 和 Table 使用。可选 1、2、3。高倍率元素太多时窗口可能超过屏幕高度。
 Text=打开文件
 ##显示文字。TextBox 显示长文本，Text 显示一行，最多 512 个字符；按钮显示按钮文字，最多 512 个字符。Input、TextFileBox 和 Table 不使用此项。
 Variable=1
-##仅 Input 使用。可选 1 到 6，对应 %XHLM2V1% 到 %XHLM2V6%。多个输入框写同一变量时，元素编号靠后的会覆盖前面的值。
+##仅 Input 使用。可选 1 到 6，对应 %XHLM2V1% 到 %XHLM2V6%。只有点击右侧对勾后才会写入变量；左侧叉只清空输入框。
 Message=这是一条弹窗消息。\n可以用 \n 表示换行。
 ##仅 MessageButton 使用。必须写在一行里，用 \n 表示实际换行。
 RegFileName=
-##仅 RegButton 使用。填写存在的 .reg 文件，最终路径必须以 .reg 结尾。
+##仅 RegButton 使用。填写存在的 .reg 文件，最终路径必须以 .reg 结尾。文件可使用 UTF-8、UTF-16 LE，或系统默认代码页。最大约 16 MB。
 UseRelativePath=1
-##仅 RegButton 使用。1=相对路径，0=绝对路径。
+##仅 RegButton 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 WorkingDirectoryMode=TargetDir
 ##仅 RegButton 使用。可选 TargetDir、LauncherDir、Custom。
 WorkingDirectory=
-##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。
+##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。可以是绝对路径；如果展开后仍是相对路径，真实目标必须仍在 EXE 目录内。
 RegImportingText=
 ##仅 RegButton 使用。导入中显示在按钮上的文字。留空使用默认文字。
 RegSuccessMessage=
@@ -484,15 +633,15 @@ RegTimeoutMessage=
 CsvFileName=
 ##仅 Table 使用。CSV 路径，最终路径必须以 .csv 结尾。最多显示 20 列、1000 行。
 CsvUseRelativePath=1
-##仅 Table 使用。1=相对路径，0=绝对路径。
+##仅 Table 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 TextFileName=
 ##仅 TextFileBox 使用。文本文件路径。优先按 UTF-8 读取；不是有效 UTF-8 时按系统默认代码页读取。支持 CRLF 和 LF 换行。
 TextFileUseRelativePath=1
-##仅 TextFileBox 使用。1=相对路径，0=绝对路径。
+##仅 TextFileBox 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 Run1=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 1。
 UseRelativePath1=1
-##仅 OpenButton 使用。1 表示 FileName1 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName1 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName1=
 ##仅 OpenButton 使用。运行项 1 的文件路径。
 Arguments1=
@@ -504,7 +653,7 @@ WorkingDirectory1=
 Run2=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 2。
 UseRelativePath2=1
-##仅 OpenButton 使用。1 表示 FileName2 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName2 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName2=
 ##仅 OpenButton 使用。运行项 2 的文件路径。
 Arguments2=
@@ -516,7 +665,7 @@ WorkingDirectory2=
 Run3=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 3。
 UseRelativePath3=1
-##仅 OpenButton 使用。1 表示 FileName3 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName3 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName3=
 ##仅 OpenButton 使用。运行项 3 的文件路径。
 Arguments3=
@@ -528,7 +677,7 @@ WorkingDirectory3=
 Run4=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 4。
 UseRelativePath4=1
-##仅 OpenButton 使用。1 表示 FileName4 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName4 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName4=
 ##仅 OpenButton 使用。运行项 4 的文件路径。
 Arguments4=
@@ -540,7 +689,7 @@ WorkingDirectory4=
 Run5=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 5。
 UseRelativePath5=1
-##仅 OpenButton 使用。1 表示 FileName5 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName5 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName5=
 ##仅 OpenButton 使用。运行项 5 的文件路径。
 Arguments5=
@@ -555,22 +704,28 @@ Show=1
 ##可选 0 或 1。1 表示显示此元素。
 Type=MessageButton
 ##元素类型。Show=1 时必须选择有效类型。建议在编辑模式中选择。
+Active=1
+##仅按钮元素使用。0 表示窗口打开时按钮不可点击；变量规则可以在运行中启用或禁用它。
+ClickVariable=0
+##仅按钮元素使用。0 表示无；7 到 12 表示按钮动作开始后改变 %XHLM2V7% 到 %XHLM2V12%。
+ClickDelta=1
+##仅按钮元素使用。按钮动作开始后加到 ClickVariable 的数值，可以是正数、0 或负数。
 HeightScale=1
 ##仅 TextBox、TextFileBox 和 Table 使用。可选 1、2、3。高倍率元素太多时窗口可能超过屏幕高度。
 Text=弹窗
 ##显示文字。TextBox 显示长文本，Text 显示一行，最多 512 个字符；按钮显示按钮文字，最多 512 个字符。Input、TextFileBox 和 Table 不使用此项。
 Variable=1
-##仅 Input 使用。可选 1 到 6，对应 %XHLM2V1% 到 %XHLM2V6%。多个输入框写同一变量时，元素编号靠后的会覆盖前面的值。
+##仅 Input 使用。可选 1 到 6，对应 %XHLM2V1% 到 %XHLM2V6%。只有点击右侧对勾后才会写入变量；左侧叉只清空输入框。
 Message=这是一条弹窗消息。\n可以用 \n 表示换行。
 ##仅 MessageButton 使用。必须写在一行里，用 \n 表示实际换行。
 RegFileName=
-##仅 RegButton 使用。填写存在的 .reg 文件，最终路径必须以 .reg 结尾。
+##仅 RegButton 使用。填写存在的 .reg 文件，最终路径必须以 .reg 结尾。文件可使用 UTF-8、UTF-16 LE，或系统默认代码页。最大约 16 MB。
 UseRelativePath=1
-##仅 RegButton 使用。1=相对路径，0=绝对路径。
+##仅 RegButton 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 WorkingDirectoryMode=TargetDir
 ##仅 RegButton 使用。可选 TargetDir、LauncherDir、Custom。
 WorkingDirectory=
-##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。
+##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。可以是绝对路径；如果展开后仍是相对路径，真实目标必须仍在 EXE 目录内。
 RegImportingText=
 ##仅 RegButton 使用。导入中显示在按钮上的文字。留空使用默认文字。
 RegSuccessMessage=
@@ -582,15 +737,15 @@ RegTimeoutMessage=
 CsvFileName=
 ##仅 Table 使用。CSV 路径，最终路径必须以 .csv 结尾。最多显示 20 列、1000 行。
 CsvUseRelativePath=1
-##仅 Table 使用。1=相对路径，0=绝对路径。
+##仅 Table 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 TextFileName=
 ##仅 TextFileBox 使用。文本文件路径。优先按 UTF-8 读取；不是有效 UTF-8 时按系统默认代码页读取。支持 CRLF 和 LF 换行。
 TextFileUseRelativePath=1
-##仅 TextFileBox 使用。1=相对路径，0=绝对路径。
+##仅 TextFileBox 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 Run1=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 1。
 UseRelativePath1=1
-##仅 OpenButton 使用。1 表示 FileName1 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName1 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName1=
 ##仅 OpenButton 使用。运行项 1 的文件路径。
 Arguments1=
@@ -602,7 +757,7 @@ WorkingDirectory1=
 Run2=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 2。
 UseRelativePath2=1
-##仅 OpenButton 使用。1 表示 FileName2 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName2 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName2=
 ##仅 OpenButton 使用。运行项 2 的文件路径。
 Arguments2=
@@ -614,7 +769,7 @@ WorkingDirectory2=
 Run3=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 3。
 UseRelativePath3=1
-##仅 OpenButton 使用。1 表示 FileName3 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName3 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName3=
 ##仅 OpenButton 使用。运行项 3 的文件路径。
 Arguments3=
@@ -626,7 +781,7 @@ WorkingDirectory3=
 Run4=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 4。
 UseRelativePath4=1
-##仅 OpenButton 使用。1 表示 FileName4 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName4 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName4=
 ##仅 OpenButton 使用。运行项 4 的文件路径。
 Arguments4=
@@ -638,7 +793,7 @@ WorkingDirectory4=
 Run5=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 5。
 UseRelativePath5=1
-##仅 OpenButton 使用。1 表示 FileName5 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName5 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName5=
 ##仅 OpenButton 使用。运行项 5 的文件路径。
 Arguments5=
@@ -653,22 +808,28 @@ Show=1
 ##可选 0 或 1。1 表示显示此元素。
 Type=RegButton
 ##元素类型。Show=1 时必须选择有效类型。建议在编辑模式中选择。
+Active=1
+##仅按钮元素使用。0 表示窗口打开时按钮不可点击；变量规则可以在运行中启用或禁用它。
+ClickVariable=0
+##仅按钮元素使用。0 表示无；7 到 12 表示按钮动作开始后改变 %XHLM2V7% 到 %XHLM2V12%。
+ClickDelta=1
+##仅按钮元素使用。按钮动作开始后加到 ClickVariable 的数值，可以是正数、0 或负数。
 HeightScale=1
 ##仅 TextBox、TextFileBox 和 Table 使用。可选 1、2、3。高倍率元素太多时窗口可能超过屏幕高度。
 Text=导入注册表
 ##显示文字。TextBox 显示长文本，Text 显示一行，最多 512 个字符；按钮显示按钮文字，最多 512 个字符。Input、TextFileBox 和 Table 不使用此项。
 Variable=1
-##仅 Input 使用。可选 1 到 6，对应 %XHLM2V1% 到 %XHLM2V6%。多个输入框写同一变量时，元素编号靠后的会覆盖前面的值。
+##仅 Input 使用。可选 1 到 6，对应 %XHLM2V1% 到 %XHLM2V6%。只有点击右侧对勾后才会写入变量；左侧叉只清空输入框。
 Message=这是一条弹窗消息。\n可以用 \n 表示换行。
 ##仅 MessageButton 使用。必须写在一行里，用 \n 表示实际换行。
 RegFileName=
-##仅 RegButton 使用。填写存在的 .reg 文件，最终路径必须以 .reg 结尾。
+##仅 RegButton 使用。填写存在的 .reg 文件，最终路径必须以 .reg 结尾。文件可使用 UTF-8、UTF-16 LE，或系统默认代码页。最大约 16 MB。
 UseRelativePath=1
-##仅 RegButton 使用。1=相对路径，0=绝对路径。
+##仅 RegButton 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 WorkingDirectoryMode=TargetDir
 ##仅 RegButton 使用。可选 TargetDir、LauncherDir、Custom。
 WorkingDirectory=
-##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。
+##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。可以是绝对路径；如果展开后仍是相对路径，真实目标必须仍在 EXE 目录内。
 RegImportingText=
 ##仅 RegButton 使用。导入中显示在按钮上的文字。留空使用默认文字。
 RegSuccessMessage=
@@ -680,15 +841,15 @@ RegTimeoutMessage=
 CsvFileName=
 ##仅 Table 使用。CSV 路径，最终路径必须以 .csv 结尾。最多显示 20 列、1000 行。
 CsvUseRelativePath=1
-##仅 Table 使用。1=相对路径，0=绝对路径。
+##仅 Table 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 TextFileName=
 ##仅 TextFileBox 使用。文本文件路径。优先按 UTF-8 读取；不是有效 UTF-8 时按系统默认代码页读取。支持 CRLF 和 LF 换行。
 TextFileUseRelativePath=1
-##仅 TextFileBox 使用。1=相对路径，0=绝对路径。
+##仅 TextFileBox 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 Run1=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 1。
 UseRelativePath1=1
-##仅 OpenButton 使用。1 表示 FileName1 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName1 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName1=
 ##仅 OpenButton 使用。运行项 1 的文件路径。
 Arguments1=
@@ -700,7 +861,7 @@ WorkingDirectory1=
 Run2=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 2。
 UseRelativePath2=1
-##仅 OpenButton 使用。1 表示 FileName2 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName2 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName2=
 ##仅 OpenButton 使用。运行项 2 的文件路径。
 Arguments2=
@@ -712,7 +873,7 @@ WorkingDirectory2=
 Run3=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 3。
 UseRelativePath3=1
-##仅 OpenButton 使用。1 表示 FileName3 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName3 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName3=
 ##仅 OpenButton 使用。运行项 3 的文件路径。
 Arguments3=
@@ -724,7 +885,7 @@ WorkingDirectory3=
 Run4=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 4。
 UseRelativePath4=1
-##仅 OpenButton 使用。1 表示 FileName4 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName4 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName4=
 ##仅 OpenButton 使用。运行项 4 的文件路径。
 Arguments4=
@@ -736,7 +897,7 @@ WorkingDirectory4=
 Run5=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 5。
 UseRelativePath5=1
-##仅 OpenButton 使用。1 表示 FileName5 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName5 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName5=
 ##仅 OpenButton 使用。运行项 5 的文件路径。
 Arguments5=
@@ -751,22 +912,28 @@ Show=1
 ##可选 0 或 1。1 表示显示此元素。
 Type=Table
 ##元素类型。Show=1 时必须选择有效类型。建议在编辑模式中选择。
+Active=1
+##仅按钮元素使用。0 表示窗口打开时按钮不可点击；变量规则可以在运行中启用或禁用它。
+ClickVariable=0
+##仅按钮元素使用。0 表示无；7 到 12 表示按钮动作开始后改变 %XHLM2V7% 到 %XHLM2V12%。
+ClickDelta=1
+##仅按钮元素使用。按钮动作开始后加到 ClickVariable 的数值，可以是正数、0 或负数。
 HeightScale=1
 ##仅 TextBox、TextFileBox 和 Table 使用。可选 1、2、3。高倍率元素太多时窗口可能超过屏幕高度。
 Text=
 ##显示文字。TextBox 显示长文本，Text 显示一行，最多 512 个字符；按钮显示按钮文字，最多 512 个字符。Input、TextFileBox 和 Table 不使用此项。
 Variable=1
-##仅 Input 使用。可选 1 到 6，对应 %XHLM2V1% 到 %XHLM2V6%。多个输入框写同一变量时，元素编号靠后的会覆盖前面的值。
+##仅 Input 使用。可选 1 到 6，对应 %XHLM2V1% 到 %XHLM2V6%。只有点击右侧对勾后才会写入变量；左侧叉只清空输入框。
 Message=这是一条弹窗消息。\n可以用 \n 表示换行。
 ##仅 MessageButton 使用。必须写在一行里，用 \n 表示实际换行。
 RegFileName=
-##仅 RegButton 使用。填写存在的 .reg 文件，最终路径必须以 .reg 结尾。
+##仅 RegButton 使用。填写存在的 .reg 文件，最终路径必须以 .reg 结尾。文件可使用 UTF-8、UTF-16 LE，或系统默认代码页。最大约 16 MB。
 UseRelativePath=1
-##仅 RegButton 使用。1=相对路径，0=绝对路径。
+##仅 RegButton 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 WorkingDirectoryMode=TargetDir
 ##仅 RegButton 使用。可选 TargetDir、LauncherDir、Custom。
 WorkingDirectory=
-##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。
+##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。可以是绝对路径；如果展开后仍是相对路径，真实目标必须仍在 EXE 目录内。
 RegImportingText=
 ##仅 RegButton 使用。导入中显示在按钮上的文字。留空使用默认文字。
 RegSuccessMessage=
@@ -778,15 +945,15 @@ RegTimeoutMessage=
 CsvFileName=Example.csv
 ##仅 Table 使用。CSV 路径，最终路径必须以 .csv 结尾。最多显示 20 列、1000 行。
 CsvUseRelativePath=1
-##仅 Table 使用。1=相对路径，0=绝对路径。
+##仅 Table 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 TextFileName=
 ##仅 TextFileBox 使用。文本文件路径。优先按 UTF-8 读取；不是有效 UTF-8 时按系统默认代码页读取。支持 CRLF 和 LF 换行。
 TextFileUseRelativePath=1
-##仅 TextFileBox 使用。1=相对路径，0=绝对路径。
+##仅 TextFileBox 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 Run1=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 1。
 UseRelativePath1=1
-##仅 OpenButton 使用。1 表示 FileName1 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName1 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName1=
 ##仅 OpenButton 使用。运行项 1 的文件路径。
 Arguments1=
@@ -798,7 +965,7 @@ WorkingDirectory1=
 Run2=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 2。
 UseRelativePath2=1
-##仅 OpenButton 使用。1 表示 FileName2 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName2 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName2=
 ##仅 OpenButton 使用。运行项 2 的文件路径。
 Arguments2=
@@ -810,7 +977,7 @@ WorkingDirectory2=
 Run3=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 3。
 UseRelativePath3=1
-##仅 OpenButton 使用。1 表示 FileName3 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName3 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName3=
 ##仅 OpenButton 使用。运行项 3 的文件路径。
 Arguments3=
@@ -822,7 +989,7 @@ WorkingDirectory3=
 Run4=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 4。
 UseRelativePath4=1
-##仅 OpenButton 使用。1 表示 FileName4 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName4 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName4=
 ##仅 OpenButton 使用。运行项 4 的文件路径。
 Arguments4=
@@ -834,7 +1001,7 @@ WorkingDirectory4=
 Run5=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 5。
 UseRelativePath5=1
-##仅 OpenButton 使用。1 表示 FileName5 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName5 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName5=
 ##仅 OpenButton 使用。运行项 5 的文件路径。
 Arguments5=
@@ -849,22 +1016,28 @@ Show=1
 ##可选 0 或 1。1 表示显示此元素。
 Type=TextFileBox
 ##元素类型。Show=1 时必须选择有效类型。建议在编辑模式中选择。
+Active=1
+##仅按钮元素使用。0 表示窗口打开时按钮不可点击；变量规则可以在运行中启用或禁用它。
+ClickVariable=0
+##仅按钮元素使用。0 表示无；7 到 12 表示按钮动作开始后改变 %XHLM2V7% 到 %XHLM2V12%。
+ClickDelta=1
+##仅按钮元素使用。按钮动作开始后加到 ClickVariable 的数值，可以是正数、0 或负数。
 HeightScale=1
 ##仅 TextBox、TextFileBox 和 Table 使用。可选 1、2、3。高倍率元素太多时窗口可能超过屏幕高度。
 Text=
 ##显示文字。TextBox 显示长文本，Text 显示一行，最多 512 个字符；按钮显示按钮文字，最多 512 个字符。Input、TextFileBox 和 Table 不使用此项。
 Variable=1
-##仅 Input 使用。可选 1 到 6，对应 %XHLM2V1% 到 %XHLM2V6%。多个输入框写同一变量时，元素编号靠后的会覆盖前面的值。
+##仅 Input 使用。可选 1 到 6，对应 %XHLM2V1% 到 %XHLM2V6%。只有点击右侧对勾后才会写入变量；左侧叉只清空输入框。
 Message=这是一条弹窗消息。\n可以用 \n 表示换行。
 ##仅 MessageButton 使用。必须写在一行里，用 \n 表示实际换行。
 RegFileName=
-##仅 RegButton 使用。填写存在的 .reg 文件，最终路径必须以 .reg 结尾。
+##仅 RegButton 使用。填写存在的 .reg 文件，最终路径必须以 .reg 结尾。文件可使用 UTF-8、UTF-16 LE，或系统默认代码页。最大约 16 MB。
 UseRelativePath=1
-##仅 RegButton 使用。1=相对路径，0=绝对路径。
+##仅 RegButton 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 WorkingDirectoryMode=TargetDir
 ##仅 RegButton 使用。可选 TargetDir、LauncherDir、Custom。
 WorkingDirectory=
-##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。
+##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。可以是绝对路径；如果展开后仍是相对路径，真实目标必须仍在 EXE 目录内。
 RegImportingText=
 ##仅 RegButton 使用。导入中显示在按钮上的文字。留空使用默认文字。
 RegSuccessMessage=
@@ -876,15 +1049,15 @@ RegTimeoutMessage=
 CsvFileName=
 ##仅 Table 使用。CSV 路径，最终路径必须以 .csv 结尾。最多显示 20 列、1000 行。
 CsvUseRelativePath=1
-##仅 Table 使用。1=相对路径，0=绝对路径。
+##仅 Table 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 TextFileName=
 ##仅 TextFileBox 使用。文本文件路径。优先按 UTF-8 读取；不是有效 UTF-8 时按系统默认代码页读取。支持 CRLF 和 LF 换行。
 TextFileUseRelativePath=1
-##仅 TextFileBox 使用。1=相对路径，0=绝对路径。
+##仅 TextFileBox 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 Run1=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 1。
 UseRelativePath1=1
-##仅 OpenButton 使用。1 表示 FileName1 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName1 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName1=
 ##仅 OpenButton 使用。运行项 1 的文件路径。
 Arguments1=
@@ -896,7 +1069,7 @@ WorkingDirectory1=
 Run2=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 2。
 UseRelativePath2=1
-##仅 OpenButton 使用。1 表示 FileName2 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName2 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName2=
 ##仅 OpenButton 使用。运行项 2 的文件路径。
 Arguments2=
@@ -908,7 +1081,7 @@ WorkingDirectory2=
 Run3=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 3。
 UseRelativePath3=1
-##仅 OpenButton 使用。1 表示 FileName3 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName3 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName3=
 ##仅 OpenButton 使用。运行项 3 的文件路径。
 Arguments3=
@@ -920,7 +1093,7 @@ WorkingDirectory3=
 Run4=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 4。
 UseRelativePath4=1
-##仅 OpenButton 使用。1 表示 FileName4 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName4 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName4=
 ##仅 OpenButton 使用。运行项 4 的文件路径。
 Arguments4=
@@ -932,7 +1105,7 @@ WorkingDirectory4=
 Run5=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 5。
 UseRelativePath5=1
-##仅 OpenButton 使用。1 表示 FileName5 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName5 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName5=
 ##仅 OpenButton 使用。运行项 5 的文件路径。
 Arguments5=
@@ -947,22 +1120,28 @@ Show=1
 ##可选 0 或 1。1 表示显示此元素。
 Type=Text
 ##元素类型。Show=1 时必须选择有效类型。建议在编辑模式中选择。
+Active=1
+##仅按钮元素使用。0 表示窗口打开时按钮不可点击；变量规则可以在运行中启用或禁用它。
+ClickVariable=0
+##仅按钮元素使用。0 表示无；7 到 12 表示按钮动作开始后改变 %XHLM2V7% 到 %XHLM2V12%。
+ClickDelta=1
+##仅按钮元素使用。按钮动作开始后加到 ClickVariable 的数值，可以是正数、0 或负数。
 HeightScale=1
 ##仅 TextBox、TextFileBox 和 Table 使用。可选 1、2、3。高倍率元素太多时窗口可能超过屏幕高度。
 Text=最小化
 ##显示文字。TextBox 显示长文本，Text 显示一行，最多 512 个字符；按钮显示按钮文字，最多 512 个字符。Input、TextFileBox 和 Table 不使用此项。
 Variable=1
-##仅 Input 使用。可选 1 到 6，对应 %XHLM2V1% 到 %XHLM2V6%。多个输入框写同一变量时，元素编号靠后的会覆盖前面的值。
+##仅 Input 使用。可选 1 到 6，对应 %XHLM2V1% 到 %XHLM2V6%。只有点击右侧对勾后才会写入变量；左侧叉只清空输入框。
 Message=这是一条弹窗消息。\n可以用 \n 表示换行。
 ##仅 MessageButton 使用。必须写在一行里，用 \n 表示实际换行。
 RegFileName=
-##仅 RegButton 使用。填写存在的 .reg 文件，最终路径必须以 .reg 结尾。
+##仅 RegButton 使用。填写存在的 .reg 文件，最终路径必须以 .reg 结尾。文件可使用 UTF-8、UTF-16 LE，或系统默认代码页。最大约 16 MB。
 UseRelativePath=1
-##仅 RegButton 使用。1=相对路径，0=绝对路径。
+##仅 RegButton 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 WorkingDirectoryMode=TargetDir
 ##仅 RegButton 使用。可选 TargetDir、LauncherDir、Custom。
 WorkingDirectory=
-##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。
+##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。可以是绝对路径；如果展开后仍是相对路径，真实目标必须仍在 EXE 目录内。
 RegImportingText=
 ##仅 RegButton 使用。导入中显示在按钮上的文字。留空使用默认文字。
 RegSuccessMessage=
@@ -974,15 +1153,15 @@ RegTimeoutMessage=
 CsvFileName=
 ##仅 Table 使用。CSV 路径，最终路径必须以 .csv 结尾。最多显示 20 列、1000 行。
 CsvUseRelativePath=1
-##仅 Table 使用。1=相对路径，0=绝对路径。
+##仅 Table 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 TextFileName=
 ##仅 TextFileBox 使用。文本文件路径。优先按 UTF-8 读取；不是有效 UTF-8 时按系统默认代码页读取。支持 CRLF 和 LF 换行。
 TextFileUseRelativePath=1
-##仅 TextFileBox 使用。1=相对路径，0=绝对路径。
+##仅 TextFileBox 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 Run1=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 1。
 UseRelativePath1=1
-##仅 OpenButton 使用。1 表示 FileName1 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName1 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName1=
 ##仅 OpenButton 使用。运行项 1 的文件路径。
 Arguments1=
@@ -994,7 +1173,7 @@ WorkingDirectory1=
 Run2=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 2。
 UseRelativePath2=1
-##仅 OpenButton 使用。1 表示 FileName2 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName2 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName2=
 ##仅 OpenButton 使用。运行项 2 的文件路径。
 Arguments2=
@@ -1006,7 +1185,7 @@ WorkingDirectory2=
 Run3=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 3。
 UseRelativePath3=1
-##仅 OpenButton 使用。1 表示 FileName3 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName3 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName3=
 ##仅 OpenButton 使用。运行项 3 的文件路径。
 Arguments3=
@@ -1018,7 +1197,7 @@ WorkingDirectory3=
 Run4=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 4。
 UseRelativePath4=1
-##仅 OpenButton 使用。1 表示 FileName4 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName4 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName4=
 ##仅 OpenButton 使用。运行项 4 的文件路径。
 Arguments4=
@@ -1030,7 +1209,7 @@ WorkingDirectory4=
 Run5=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 5。
 UseRelativePath5=1
-##仅 OpenButton 使用。1 表示 FileName5 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName5 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName5=
 ##仅 OpenButton 使用。运行项 5 的文件路径。
 Arguments5=
@@ -1045,22 +1224,28 @@ Show=1
 ##可选 0 或 1。1 表示显示此元素。
 Type=CloseButton
 ##元素类型。Show=1 时必须选择有效类型。建议在编辑模式中选择。
+Active=1
+##仅按钮元素使用。0 表示窗口打开时按钮不可点击；变量规则可以在运行中启用或禁用它。
+ClickVariable=0
+##仅按钮元素使用。0 表示无；7 到 12 表示按钮动作开始后改变 %XHLM2V7% 到 %XHLM2V12%。
+ClickDelta=1
+##仅按钮元素使用。按钮动作开始后加到 ClickVariable 的数值，可以是正数、0 或负数。
 HeightScale=1
 ##仅 TextBox、TextFileBox 和 Table 使用。可选 1、2、3。高倍率元素太多时窗口可能超过屏幕高度。
 Text=关闭
 ##显示文字。TextBox 显示长文本，Text 显示一行，最多 512 个字符；按钮显示按钮文字，最多 512 个字符。Input、TextFileBox 和 Table 不使用此项。
 Variable=1
-##仅 Input 使用。可选 1 到 6，对应 %XHLM2V1% 到 %XHLM2V6%。多个输入框写同一变量时，元素编号靠后的会覆盖前面的值。
+##仅 Input 使用。可选 1 到 6，对应 %XHLM2V1% 到 %XHLM2V6%。只有点击右侧对勾后才会写入变量；左侧叉只清空输入框。
 Message=这是一条弹窗消息。\n可以用 \n 表示换行。
 ##仅 MessageButton 使用。必须写在一行里，用 \n 表示实际换行。
 RegFileName=
-##仅 RegButton 使用。填写存在的 .reg 文件，最终路径必须以 .reg 结尾。
+##仅 RegButton 使用。填写存在的 .reg 文件，最终路径必须以 .reg 结尾。文件可使用 UTF-8、UTF-16 LE，或系统默认代码页。最大约 16 MB。
 UseRelativePath=1
-##仅 RegButton 使用。1=相对路径，0=绝对路径。
+##仅 RegButton 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 WorkingDirectoryMode=TargetDir
 ##仅 RegButton 使用。可选 TargetDir、LauncherDir、Custom。
 WorkingDirectory=
-##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。
+##自定义工作目录，仅 WorkingDirectoryMode=Custom 时使用。可以是绝对路径；如果展开后仍是相对路径，真实目标必须仍在 EXE 目录内。
 RegImportingText=
 ##仅 RegButton 使用。导入中显示在按钮上的文字。留空使用默认文字。
 RegSuccessMessage=
@@ -1072,15 +1257,15 @@ RegTimeoutMessage=
 CsvFileName=
 ##仅 Table 使用。CSV 路径，最终路径必须以 .csv 结尾。最多显示 20 列、1000 行。
 CsvUseRelativePath=1
-##仅 Table 使用。1=相对路径，0=绝对路径。
+##仅 Table 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 TextFileName=
 ##仅 TextFileBox 使用。文本文件路径。优先按 UTF-8 读取；不是有效 UTF-8 时按系统默认代码页读取。支持 CRLF 和 LF 换行。
 TextFileUseRelativePath=1
-##仅 TextFileBox 使用。1=相对路径，0=绝对路径。
+##仅 TextFileBox 使用。1=相对路径，以 EXE 所在目录为基准，Windows 解析后的真实目标也必须仍在该目录内；0=绝对路径。
 Run1=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 1。
 UseRelativePath1=1
-##仅 OpenButton 使用。1 表示 FileName1 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName1 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName1=
 ##仅 OpenButton 使用。运行项 1 的文件路径。
 Arguments1=
@@ -1092,7 +1277,7 @@ WorkingDirectory1=
 Run2=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 2。
 UseRelativePath2=1
-##仅 OpenButton 使用。1 表示 FileName2 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName2 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName2=
 ##仅 OpenButton 使用。运行项 2 的文件路径。
 Arguments2=
@@ -1104,7 +1289,7 @@ WorkingDirectory2=
 Run3=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 3。
 UseRelativePath3=1
-##仅 OpenButton 使用。1 表示 FileName3 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName3 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName3=
 ##仅 OpenButton 使用。运行项 3 的文件路径。
 Arguments3=
@@ -1116,7 +1301,7 @@ WorkingDirectory3=
 Run4=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 4。
 UseRelativePath4=1
-##仅 OpenButton 使用。1 表示 FileName4 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName4 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName4=
 ##仅 OpenButton 使用。运行项 4 的文件路径。
 Arguments4=
@@ -1128,7 +1313,7 @@ WorkingDirectory4=
 Run5=0
 ##仅 OpenButton 使用。1 表示点击按钮时执行运行项 5。
 UseRelativePath5=1
-##仅 OpenButton 使用。1 表示 FileName5 是相对路径，0 表示绝对路径。
+##仅 OpenButton 使用。1 表示 FileName5 是相对 EXE 目录的路径，Windows 解析后的真实目标也必须仍在该目录内；0 表示绝对路径。
 FileName5=
 ##仅 OpenButton 使用。运行项 5 的文件路径。
 Arguments5=

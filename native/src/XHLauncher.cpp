@@ -23,6 +23,7 @@
 #define XHL_SPLASH_MAX_SCALE 200
 #define XHL_CSV_MAX_BYTES (4 * 1024 * 1024)
 #define XHL_TEXT_FILE_MAX_BYTES (4 * 1024 * 1024)
+#define XHL_REG_FILE_MAX_BYTES (16LL * 1024LL * 1024LL)
 #define XHL_CSV_MAX_COLUMNS 20
 #define XHL_CSV_MAX_ROWS 1000
 #define XHL_CSV_CELL_MAX_CHARS 256
@@ -38,9 +39,13 @@
 #define XHL_TEXT_DISPLAY_MAX_CHARS 512
 #define XHL_MODE1_RUN_COUNT 5
 #define XHL_MODE1_VARIABLE_COUNT 6
-#define XHL_MODE2_VARIABLE_COUNT 6
+#define XHL_MODE2_INPUT_VARIABLE_COUNT 6
+#define XHL_MODE2_BUTTON_VARIABLE_FIRST 7
+#define XHL_MODE2_VARIABLE_COUNT 12
 #define XHL_MODE2_BUTTON_RUN_COUNT 5
 #define XHL_MODE2_ELEMENT_COUNT 10
+#define XHL_MODE2_INPUT_CLEAR_ID_BASE 2100
+#define XHL_MODE2_INPUT_APPLY_ID_BASE 2200
 #define XHL_MODE2_WINDOW_WIDTH 480
 #define XHL_REG_IMPORT_TIMEOUT_MS 60000
 #define XHL_EDITOR_ID_TITLE 3001
@@ -71,10 +76,12 @@
 #define XHL_EDITOR_ID_M1_REG_BASE 4100
 #define XHL_EDITOR_ID_M1_RUN_BASE 4200
 #define XHL_EDITOR_ID_M2_ELEMENT_BASE 5100
+#define XHL_EDITOR_ID_M2_VARIABLE_SELECTOR 6200
+#define XHL_EDITOR_ID_M2_VARIABLE_BASE 6300
 #define XHL_WM_REG_IMPORT_DONE (WM_APP + 1)
 #define XHL_EDITOR_PAGE_WIDTH 660
 #define XHL_EDITOR_WINDOW_WIDTH 700
-#define XHL_EDITOR_WINDOW_HEIGHT 720
+#define XHL_EDITOR_WINDOW_HEIGHT 820
 #define XHL_ABOUT_WINDOW_WIDTH 390
 #define XHL_ABOUT_WINDOW_HEIGHT 210
 #define XHL_EDITOR_COMBO_WIDTH 126
@@ -148,7 +155,8 @@ enum RegImportStage {
     RegImportStageResumeThread = 5,
     RegImportStageWait = 6,
     RegImportStageExitCode = 7,
-    RegImportStageProcessExit = 8
+    RegImportStageProcessExit = 8,
+    RegImportStagePrepareFile = 9
 };
 
 enum SplashPosition {
@@ -181,8 +189,13 @@ struct Mode2Element {
     Mode2ElementKind kind;
     UINT index;
     UINT heightScale;
+    BOOL active;
     BOOL minimizeOnClick;
+    UINT clickVariableIndex;
+    int clickDelta;
     HWND control;
+    HWND inputClearButton;
+    HWND inputApplyButton;
     WCHAR text[XHL_MAX_TEXT];
     WCHAR displayText[XHL_MAX_TEXT];
     WCHAR message[XHL_MAX_TEXT];
@@ -200,6 +213,13 @@ struct Mode2Element {
     BOOL textFileUseRelativePath;
     UINT inputVariableIndex;
     Mode2RunItem runs[XHL_MODE2_BUTTON_RUN_COUNT];
+};
+
+struct Mode2VariableRule {
+    BOOL enable;
+    WCHAR answer[XHL_MAX_TEXT];
+    UINT targetElement;
+    BOOL targetActive;
 };
 
 struct EditorVariableConfig {
@@ -245,7 +265,10 @@ struct EditorMode2ElementConfig {
     BOOL show;
     WCHAR type[32];
     UINT heightScale;
+    BOOL active;
     BOOL minimizeOnClick;
+    UINT clickVariableIndex;
+    int clickDelta;
     WCHAR text[XHL_MAX_TEXT];
     WCHAR message[XHL_MAX_TEXT];
     WCHAR regFileName[XHL_MAX_TEXT];
@@ -264,6 +287,13 @@ struct EditorMode2ElementConfig {
     EditorRunConfig runs[XHL_MODE2_BUTTON_RUN_COUNT];
 };
 
+struct EditorMode2VariableConfig {
+    BOOL enable;
+    WCHAR answer[XHL_MAX_TEXT];
+    UINT targetElement;
+    BOOL targetActive;
+};
+
 struct EditorConfig {
     WCHAR title[XHL_MAX_TEXT];
     WCHAR version[XHL_MAX_TEXT];
@@ -280,6 +310,7 @@ struct EditorConfig {
     EditorRegistryConfig mode1Registry;
     EditorRunConfig mode1Runs[XHL_MODE1_RUN_COUNT];
     EditorMode2ElementConfig mode2Elements[XHL_MODE2_ELEMENT_COUNT];
+    EditorMode2VariableConfig mode2Variables[XHL_MODE2_VARIABLE_COUNT];
 };
 
 static LauncherContext g_ctx;
@@ -295,6 +326,7 @@ static WCHAR g_mode1VariableValues[XHL_MODE1_VARIABLE_COUNT][XHL_MAX_TEXT];
 static BOOL g_mode1VariableEnabled[XHL_MODE1_VARIABLE_COUNT];
 static WCHAR g_mode2VariableValues[XHL_MODE2_VARIABLE_COUNT][XHL_MAX_TEXT];
 static BOOL g_mode2VariableEnabled[XHL_MODE2_VARIABLE_COUNT];
+static Mode2VariableRule g_mode2VariableRules[XHL_MODE2_VARIABLE_COUNT];
 static Mode2Element g_mode2Elements[XHL_MODE2_ELEMENT_COUNT];
 static std::wstring g_mode2TextFileDisplayTexts[XHL_MODE2_ELEMENT_COUNT];
 static HFONT g_uiFont;
@@ -317,6 +349,7 @@ static LauncherMode g_editorPageMode;
 static UINT g_editorMode1RunIndex;
 static UINT g_editorMode2ElementIndex;
 static UINT g_editorMode2RunIndex;
+static UINT g_editorMode2VariableIndex;
 static std::wstring* g_graphSaveText;
 static std::list<std::wstring> g_editorTooltipTexts;
 static volatile LONG g_regImportInProgress;
@@ -473,6 +506,22 @@ static void AppendUInt(WCHAR* dest, UINT capacity, UINT value) {
     dest[length] = L'\0';
 }
 
+static void AppendInt(WCHAR* dest, UINT capacity, int value) {
+    UINT length = StrLen(dest);
+    if (length + 1 >= capacity) {
+        return;
+    }
+    unsigned int magnitude;
+    if (value < 0) {
+        dest[length++] = L'-';
+        dest[length] = L'\0';
+        magnitude = (unsigned int)(-(value + 1)) + 1U;
+    } else {
+        magnitude = (unsigned int)value;
+    }
+    AppendUInt(dest, capacity, magnitude);
+}
+
 static const WCHAR* LocalizedText(AppLanguage language, const WCHAR* zhHans, const WCHAR* zhHant, const WCHAR* enUs) {
     if (language == AppLanguageTraditionalChinese) {
         return zhHant;
@@ -513,6 +562,12 @@ static void NormalizeLineBreaksToCrLf(std::wstring& text) {
         }
     }
     text.swap(normalized);
+}
+
+static std::wstring NormalizedLineBreakCopy(const std::wstring& text) {
+    std::wstring normalized = text;
+    NormalizeLineBreaksToCrLf(normalized);
+    return normalized;
 }
 
 static void TruncateText(WCHAR* text, UINT maxChars) {
@@ -621,6 +676,12 @@ static void ApplyElementFont(Mode2Element* element) {
 
     if (g_uiFont) {
         SendMessageW(element->control, WM_SETFONT, (WPARAM)g_uiFont, TRUE);
+        if (element->inputClearButton) {
+            SendMessageW(element->inputClearButton, WM_SETFONT, (WPARAM)g_uiFont, TRUE);
+        }
+        if (element->inputApplyButton) {
+            SendMessageW(element->inputApplyButton, WM_SETFONT, (WPARAM)g_uiFont, TRUE);
+        }
     }
 }
 
@@ -736,7 +797,24 @@ static void LayoutWindow(HWND window, UINT dpi) {
         }
 
         int height = Mode2ElementHeight(element, dpi);
-        SetWindowPos(element->control, 0, margin, y, width, height, SWP_NOZORDER);
+        if (element->kind == Mode2ElementInput) {
+            int buttonSize = height;
+            int gap = ScaleForDpi(8, dpi);
+            int editX = margin + buttonSize + gap;
+            int editWidth = width - buttonSize * 2 - gap * 2;
+            if (editWidth < ScaleForDpi(80, dpi)) {
+                editWidth = ScaleForDpi(80, dpi);
+            }
+            if (element->inputClearButton) {
+                SetWindowPos(element->inputClearButton, 0, margin, y, buttonSize, height, SWP_NOZORDER);
+            }
+            SetWindowPos(element->control, 0, editX, y, editWidth, height, SWP_NOZORDER);
+            if (element->inputApplyButton) {
+                SetWindowPos(element->inputApplyButton, 0, editX + editWidth + gap, y, buttonSize, height, SWP_NOZORDER);
+            }
+        } else {
+            SetWindowPos(element->control, 0, margin, y, width, height, SWP_NOZORDER);
+        }
         FitMode2DisplayText(element, width, dpi);
         y += height + rowGap;
     }
@@ -1399,7 +1477,16 @@ static BOOL ParseCsvText(const std::wstring& text, CsvTable& table, UINT* maxCol
 }
 
 static void PopulateTableControlFromCsv(HWND listView, const std::wstring& csvPath) {
-    if (!listView || csvPath.empty()) {
+    if (!listView) {
+        return;
+    }
+
+    SendMessageW(listView, LVM_DELETEALLITEMS, 0, 0);
+    for (int column = (int)XHL_CSV_MAX_COLUMNS; column >= 0; --column) {
+        SendMessageW(listView, LVM_DELETECOLUMN, (WPARAM)column, 0);
+    }
+
+    if (csvPath.empty()) {
         return;
     }
 
@@ -2279,10 +2366,92 @@ static UINT ParseUIntInRange(const WCHAR* text, UINT defaultValue, UINT minValue
     return (UINT)value;
 }
 
+static BOOL ParseUIntStrictInRange(const WCHAR* text, UINT minValue, UINT maxValue, UINT* outValue) {
+    if (!text || !outValue) {
+        return FALSE;
+    }
+    while (*text && IsSpace(*text)) {
+        ++text;
+    }
+    const WCHAR* end = text + StrLen(text);
+    while (end > text && IsSpace(*(end - 1))) {
+        --end;
+    }
+    if (end == text) {
+        return FALSE;
+    }
+
+    unsigned long long value = 0;
+    for (const WCHAR* cursor = text; cursor < end; ++cursor) {
+        if (*cursor < L'0' || *cursor > L'9') {
+            return FALSE;
+        }
+        value = value * 10 + (unsigned)(*cursor - L'0');
+        if (value > maxValue) {
+            return FALSE;
+        }
+    }
+    if (value < minValue || value > maxValue) {
+        return FALSE;
+    }
+    *outValue = (UINT)value;
+    return TRUE;
+}
+
+static int ParseIntInRange(const WCHAR* text, int defaultValue, int minValue, int maxValue) {
+    if (!text || !text[0]) {
+        return defaultValue;
+    }
+    while (*text && IsSpace(*text)) {
+        ++text;
+    }
+    const WCHAR* end = text + StrLen(text);
+    while (end > text && IsSpace(*(end - 1))) {
+        --end;
+    }
+    if (end == text) {
+        return defaultValue;
+    }
+
+    BOOL negative = FALSE;
+    if (*text == L'+' || *text == L'-') {
+        negative = *text == L'-';
+        ++text;
+    }
+    if (text == end) {
+        return defaultValue;
+    }
+
+    long long value = 0;
+    for (const WCHAR* cursor = text; cursor < end; ++cursor) {
+        if (*cursor < L'0' || *cursor > L'9') {
+            return defaultValue;
+        }
+        value = value * 10 + (long long)(*cursor - L'0');
+        long long signedValue = negative ? -value : value;
+        if (signedValue > maxValue) {
+            return maxValue;
+        }
+        if (signedValue < minValue) {
+            return minValue;
+        }
+    }
+
+    long long signedValue = negative ? -value : value;
+    if (signedValue < minValue) {
+        return minValue;
+    }
+    if (signedValue > maxValue) {
+        return maxValue;
+    }
+    return (int)signedValue;
+}
+
 static const WCHAR* Mode1RegistrySection();
 static void Mode1RunItemSection(UINT index, WCHAR* out, UINT capacity);
 static void Mode1VariableSection(UINT index, WCHAR* out, UINT capacity);
 static void Mode2ElementSection(UINT index, WCHAR* out, UINT capacity);
+static void Mode2VariableSection(UINT index, WCHAR* out, UINT capacity);
 static Mode2ElementKind Mode2KindFromType(const WCHAR* type);
 
 static BOOL IsZeroOrOneText(const WCHAR* value) {
@@ -2331,6 +2500,42 @@ static BOOL ValidateIniUIntRangeValue(const WCHAR* section, const WCHAR* key, UI
     return number >= minValue && number <= maxValue;
 }
 
+static BOOL ValidateIniIntRangeValue(const WCHAR* section, const WCHAR* key, int minValue, int maxValue) {
+    WCHAR value[64];
+    if (!TryReadIniText(section, key, value, 64)) {
+        return TRUE;
+    }
+    TrimInPlace(value);
+    if (!value[0]) {
+        return FALSE;
+    }
+
+    WCHAR* cursor = value;
+    BOOL negative = FALSE;
+    if (*cursor == L'+' || *cursor == L'-') {
+        negative = *cursor == L'-';
+        ++cursor;
+    }
+    if (!*cursor) {
+        return FALSE;
+    }
+
+    long long number = 0;
+    for (; *cursor; ++cursor) {
+        if (*cursor < L'0' || *cursor > L'9') {
+            return FALSE;
+        }
+        number = number * 10 + (long long)(*cursor - L'0');
+        long long signedNumber = negative ? -number : number;
+        if (signedNumber < minValue || signedNumber > maxValue) {
+            return FALSE;
+        }
+    }
+
+    long long signedNumber = negative ? -number : number;
+    return signedNumber >= minValue && signedNumber <= maxValue;
+}
+
 static BOOL ValidateSplashPositionValue() {
     WCHAR value[64];
     if (!TryReadIniText(L"Launcher", L"SplashPosition", value, 64)) {
@@ -2375,6 +2580,29 @@ static BOOL ValidateWorkingDirectoryModeValue(const WCHAR* section, const WCHAR*
         return TRUE;
     }
     return IsValidWorkingDirectoryModeText(value);
+}
+
+static BOOL ValidateMode2ClickVariableValue(const WCHAR* section, const WCHAR* key) {
+    WCHAR value[64];
+    if (!TryReadIniText(section, key, value, 64)) {
+        return TRUE;
+    }
+    TrimInPlace(value);
+    if (!value[0]) {
+        return FALSE;
+    }
+
+    unsigned long long number = 0;
+    for (UINT i = 0; value[i]; ++i) {
+        if (value[i] < L'0' || value[i] > L'9') {
+            return FALSE;
+        }
+        number = number * 10 + (unsigned)(value[i] - L'0');
+        if (number > XHL_MODE2_VARIABLE_COUNT) {
+            return FALSE;
+        }
+    }
+    return number == 0 || (number >= XHL_MODE2_BUTTON_VARIABLE_FIRST && number <= XHL_MODE2_VARIABLE_COUNT);
 }
 
 static BOOL FailInvalidConfig() {
@@ -2507,6 +2735,18 @@ static BOOL ValidateMode2NumericConfig() {
             return FailInvalidConfig();
         }
 
+        if (IsMode2ButtonKind(kind)) {
+            if (!ValidateIniFlagValue(section, L"Active")) {
+                return FailInvalidConfig();
+            }
+            if (!ValidateMode2ClickVariableValue(section, L"ClickVariable")) {
+                return FailInvalidConfig();
+            }
+            if (!ValidateIniIntRangeValue(section, L"ClickDelta", -1000000, 1000000)) {
+                return FailInvalidConfig();
+            }
+        }
+
         if ((kind == Mode2ElementOpenButton || kind == Mode2ElementMessageButton || kind == Mode2ElementRegButton)
             && !ValidateIniFlagValue(section, L"MinimizeOnClick")) {
             return FailInvalidConfig();
@@ -2514,11 +2754,6 @@ static BOOL ValidateMode2NumericConfig() {
 
         if ((kind == Mode2ElementTextBox || kind == Mode2ElementTextFileBox || kind == Mode2ElementTable)
             && !ValidateIniUIntRangeValue(section, L"HeightScale", 1, 3)) {
-            return FailInvalidConfig();
-        }
-
-        if (kind == Mode2ElementInput
-            && !ValidateIniUIntRangeValue(section, L"Variable", 1, XHL_MODE2_VARIABLE_COUNT)) {
             return FailInvalidConfig();
         }
 
@@ -2567,6 +2802,28 @@ static BOOL ValidateMode2NumericConfig() {
                     return FailInvalidConfig();
                 }
             }
+        }
+    }
+
+    for (UINT i = 1; i <= XHL_MODE2_VARIABLE_COUNT; ++i) {
+        WCHAR section[32];
+        Mode2VariableSection(i, section, 32);
+        BOOL enabled = FALSE;
+        if (!ReadIniFlagForValidation(section, L"Enable", FALSE, &enabled)) {
+            return FailInvalidConfig();
+        }
+        if (!enabled) {
+            continue;
+        }
+        if (!ValidateIniUIntRangeValue(section, L"TargetElement", 0, XHL_MODE2_ELEMENT_COUNT)) {
+            return FailInvalidConfig();
+        }
+        if (!ValidateIniFlagValue(section, L"TargetActive")) {
+            return FailInvalidConfig();
+        }
+        if (i >= XHL_MODE2_BUTTON_VARIABLE_FIRST
+            && !ValidateIniIntRangeValue(section, L"Answer", -1000000, 1000000)) {
+            return FailInvalidConfig();
         }
     }
 
@@ -2825,6 +3082,11 @@ static void Mode2ElementSection(UINT index, WCHAR* out, UINT capacity) {
     AppendUInt(out, capacity, index);
 }
 
+static void Mode2VariableSection(UINT index, WCHAR* out, UINT capacity) {
+    CopyText(out, capacity, L"Mode2.Variable");
+    AppendUInt(out, capacity, index);
+}
+
 static BOOL IsMode2ButtonKind(Mode2ElementKind kind) {
     return kind == Mode2ElementOpenButton
         || kind == Mode2ElementMessageButton
@@ -2885,8 +3147,81 @@ static void LoadMode1Variables() {
 
 static void LoadMode2Variables() {
     for (UINT i = 0; i < XHL_MODE2_VARIABLE_COUNT; ++i) {
-        g_mode2VariableEnabled[i] = FALSE;
-        g_mode2VariableValues[i][0] = L'\0';
+        WCHAR section[32];
+        Mode2VariableSection(i + 1, section, 32);
+        g_mode2VariableEnabled[i] = ReadIniFlag(section, L"Enable", FALSE);
+        g_mode2VariableRules[i].enable = g_mode2VariableEnabled[i];
+        ReadIniText(section, L"Answer", i >= XHL_MODE2_INPUT_VARIABLE_COUNT ? L"0" : L"", g_mode2VariableRules[i].answer, XHL_MAX_TEXT);
+        WCHAR targetText[32];
+        ReadIniText(section, L"TargetElement", L"0", targetText, 32);
+        g_mode2VariableRules[i].targetElement = ParseUIntInRange(targetText, 0, 0, XHL_MODE2_ELEMENT_COUNT);
+        g_mode2VariableRules[i].targetActive = ReadIniFlag(section, L"TargetActive", TRUE);
+        if (i >= XHL_MODE2_INPUT_VARIABLE_COUNT) {
+            CopyText(g_mode2VariableValues[i], XHL_MAX_TEXT, L"0");
+        } else {
+            g_mode2VariableValues[i][0] = L'\0';
+        }
+    }
+}
+
+static Mode2Element* FindMode2ElementByElementIndex(UINT index) {
+    if (index == 0) {
+        return 0;
+    }
+    for (UINT i = 0; i < XHL_MODE2_ELEMENT_COUNT; ++i) {
+        Mode2Element* element = &g_mode2Elements[i];
+        if (element->visible && element->index == index) {
+            return element;
+        }
+    }
+    return 0;
+}
+
+static Mode2Element* FindMode2ElementByControl(HWND control) {
+    if (!control) {
+        return 0;
+    }
+    for (UINT i = 0; i < XHL_MODE2_ELEMENT_COUNT; ++i) {
+        Mode2Element* element = &g_mode2Elements[i];
+        if (element->visible && element->control == control) {
+            return element;
+        }
+    }
+    return 0;
+}
+
+static void SetMode2ButtonActive(Mode2Element* element, BOOL active) {
+    if (!element || !IsMode2ButtonKind(element->kind)) {
+        return;
+    }
+    element->active = active;
+    if (!element->control) {
+        return;
+    }
+    if (active && element->kind == Mode2ElementRegButton && InterlockedCompareExchange(&g_regImportInProgress, 0, 0) != 0 && !IsWindowEnabled(element->control)) {
+        return;
+    }
+    EnableWindow(element->control, active);
+}
+
+static void ApplyMode2VariableRule(HWND window, UINT variableIndex) {
+    (void)window;
+    if (variableIndex >= XHL_MODE2_VARIABLE_COUNT || !g_mode2VariableRules[variableIndex].enable) {
+        return;
+    }
+    if (CompareStringOrdinal(g_mode2VariableValues[variableIndex], -1, g_mode2VariableRules[variableIndex].answer, -1, FALSE) != CSTR_EQUAL) {
+        return;
+    }
+    Mode2Element* target = FindMode2ElementByElementIndex(g_mode2VariableRules[variableIndex].targetElement);
+    if (!target || !IsMode2ButtonKind(target->kind)) {
+        return;
+    }
+    SetMode2ButtonActive(target, g_mode2VariableRules[variableIndex].targetActive);
+}
+
+static void ApplyMode2VariableRules(HWND window) {
+    for (UINT i = 0; i < XHL_MODE2_VARIABLE_COUNT; ++i) {
+        ApplyMode2VariableRule(window, i);
     }
 }
 
@@ -3057,6 +3392,97 @@ static BOOL IsRootPathWithTrailingSlash(const WCHAR* path) {
     return FALSE;
 }
 
+static void RemoveFinalPathPrefixString(std::wstring& path) {
+    if (StartsWithI(path.c_str(), L"\\\\?\\UNC\\")) {
+        path = L"\\\\" + path.substr(8);
+    } else if (StartsWithI(path.c_str(), L"\\\\?\\")) {
+        path.erase(0, 4);
+    } else if (StartsWithI(path.c_str(), L"\\??\\")) {
+        path.erase(0, 4);
+    }
+}
+
+static std::wstring PathForOpenHandleString(const std::wstring& path) {
+    std::wstring openPath = path;
+    while (!openPath.empty()
+        && IsSlash(openPath[openPath.length() - 1])
+        && !IsRootPathWithTrailingSlash(openPath.c_str())) {
+        openPath.resize(openPath.length() - 1);
+    }
+    return openPath;
+}
+
+static BOOL GetFinalExistingPathString(const std::wstring& path, BOOL directory, std::wstring& out) {
+    out.clear();
+    if (path.empty()) {
+        return FALSE;
+    }
+
+    std::wstring openPath = PathForOpenHandleString(path);
+    DWORD flags = FILE_ATTRIBUTE_NORMAL;
+    if (directory) {
+        flags |= FILE_FLAG_BACKUP_SEMANTICS;
+    }
+
+    HANDLE handle = CreateFileW(
+        openPath.c_str(),
+        FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        0,
+        OPEN_EXISTING,
+        flags,
+        0);
+    if (handle == INVALID_HANDLE_VALUE) {
+        return FALSE;
+    }
+
+    DWORD capacity = MAX_PATH;
+    std::wstring buffer;
+    for (;;) {
+        buffer.resize(capacity);
+        DWORD copied = GetFinalPathNameByHandleW(handle, &buffer[0], capacity, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+        if (copied == 0) {
+            CloseHandle(handle);
+            return FALSE;
+        }
+        if (copied < capacity) {
+            buffer.resize(copied);
+            CloseHandle(handle);
+            RemoveFinalPathPrefixString(buffer);
+            ReplaceForwardSlashString(buffer);
+            out.swap(buffer);
+            return TRUE;
+        }
+        if (copied > 32768) {
+            CloseHandle(handle);
+            return FALSE;
+        }
+        capacity = copied + 1;
+    }
+}
+
+static BOOL ResolveFinalPathInsideLauncherString(const std::wstring& path, BOOL directory, std::wstring& out) {
+    out.clear();
+
+    std::wstring finalBaseDir;
+    std::wstring finalPath;
+    if (!GetFinalExistingPathString(g_ctx.fullBaseDir, TRUE, finalBaseDir)
+        || !GetFinalExistingPathString(path, directory, finalPath)) {
+        return FALSE;
+    }
+
+    EnsureTrailingSlashString(finalBaseDir);
+    if (directory) {
+        EnsureTrailingSlashString(finalPath);
+    }
+    if (!StartsWithI(finalPath.c_str(), finalBaseDir.c_str())) {
+        return FALSE;
+    }
+
+    out.swap(finalPath);
+    return TRUE;
+}
+
 static BOOL HasEnvironmentMarkerString(const std::wstring& text) {
     return text.find(L'%') != std::wstring::npos;
 }
@@ -3105,9 +3531,9 @@ static BOOL TryGetXhlModeVariableTokenAt(const std::wstring& text, size_t positi
         UINT variableCount = modeNumber == 1 ? XHL_MODE1_VARIABLE_COUNT : XHL_MODE2_VARIABLE_COUNT;
         for (UINT variableNumber = 1; variableNumber <= variableCount; ++variableNumber) {
             std::wstring candidate = L"%XHLM";
-            candidate.push_back((WCHAR)(L'0' + modeNumber));
+            candidate += std::to_wstring(modeNumber);
             candidate.push_back(L'V');
-            candidate.push_back((WCHAR)(L'0' + variableNumber));
+            candidate += std::to_wstring(variableNumber);
             candidate.push_back(L'%');
 
             if (StartsWithI(text.c_str() + position, candidate.c_str())) {
@@ -3220,8 +3646,15 @@ static PathResolveResult ResolveRelativeFileString(const std::wstring& configure
     if (!IsFile(fullPath.c_str())) {
         return PathResolveMissingFile;
     }
+    std::wstring finalPath;
+    if (!ResolveFinalPathInsideLauncherString(fullPath, FALSE, finalPath)) {
+        return PathResolveOutsideLauncher;
+    }
+    if (!HasExtensionI(finalPath.c_str(), requiredExtension)) {
+        return PathResolveWrongExtension;
+    }
 
-    out = fullPath;
+    out = finalPath;
     return PathResolveOk;
 }
 
@@ -3712,8 +4145,12 @@ static PathResolveResult ResolveRelativeDirectoryString(const std::wstring& conf
         return PathResolveMissingDirectory;
     }
 
-    EnsureTrailingSlashString(fullPath);
-    out = fullPath;
+    std::wstring finalPath;
+    if (!ResolveFinalPathInsideLauncherString(fullPath, TRUE, finalPath)) {
+        return PathResolveOutsideLauncher;
+    }
+    EnsureTrailingSlashString(finalPath);
+    out = finalPath;
     return PathResolveOk;
 }
 
@@ -3865,6 +4302,149 @@ static void SetRegImportDetail(RegImportTask* task, RegImportStage stage, DWORD 
     task->exitCode = exitCode;
 }
 
+struct TempRegistryFile {
+    std::wstring path;
+    ~TempRegistryFile() {
+        if (!path.empty()) {
+            DeleteFileW(path.c_str());
+        }
+    }
+};
+
+static BOOL LoadBinaryFileStringLimited(const WCHAR* path, LONGLONG maxBytes, std::vector<BYTE>& out) {
+    out.clear();
+    if (!path || !path[0] || maxBytes <= 0) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+    if (file == INVALID_HANDLE_VALUE) {
+        return FALSE;
+    }
+
+    LARGE_INTEGER fileSize;
+    fileSize.QuadPart = 0;
+    if (!GetFileSizeEx(file, &fileSize) || fileSize.QuadPart <= 0 || fileSize.QuadPart > maxBytes || fileSize.QuadPart > 0x7FFFFFFF) {
+        CloseHandle(file);
+        SetLastError(ERROR_INVALID_DATA);
+        return FALSE;
+    }
+
+    DWORD byteCount = (DWORD)fileSize.QuadPart;
+    out.resize(byteCount);
+    DWORD bytesRead = 0;
+    BOOL ok = ReadFile(file, out.data(), byteCount, &bytesRead, 0);
+    CloseHandle(file);
+    if (!ok || bytesRead != byteCount) {
+        SetLastError(ok ? ERROR_READ_FAULT : GetLastError());
+        out.clear();
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
+static BOOL BuildRegistryImportTempPathString(std::wstring& out) {
+    out.clear();
+
+    WCHAR tempDir[MAX_PATH + 2];
+    DWORD copied = GetTempPathW(MAX_PATH + 1, tempDir);
+    if (copied == 0 || copied > MAX_PATH) {
+        return FALSE;
+    }
+
+    std::wstring dir = tempDir;
+    EnsureTrailingSlashString(dir);
+
+    DWORD pid = GetCurrentProcessId();
+    ULONGLONG tick = GetTickCount64();
+    for (UINT attempt = 0; attempt < 100; ++attempt) {
+        out = dir;
+        out += L"XHLauncherReg_";
+        out += std::to_wstring(pid);
+        out += L"_";
+        out += std::to_wstring(tick);
+        out += L"_";
+        out += std::to_wstring(attempt);
+        out += L".reg";
+        if (!IsFile(out.c_str())) {
+            return TRUE;
+        }
+    }
+
+    SetLastError(ERROR_ALREADY_EXISTS);
+    out.clear();
+    return FALSE;
+}
+
+static BOOL WriteUtf16LeTextFileString(const std::wstring& path, const std::wstring& text) {
+    if (path.empty()) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (text.length() > 0x7FFFFFFF / sizeof(WCHAR)) {
+        SetLastError(ERROR_INVALID_DATA);
+        return FALSE;
+    }
+
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, 0, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, 0);
+    if (file == INVALID_HANDLE_VALUE) {
+        return FALSE;
+    }
+
+    const BYTE bom[] = { 0xFF, 0xFE };
+    DWORD written = 0;
+    BOOL ok = WriteFile(file, bom, sizeof(bom), &written, 0) && written == sizeof(bom);
+
+    DWORD textBytes = (DWORD)(text.length() * sizeof(WCHAR));
+    if (ok && textBytes > 0) {
+        written = 0;
+        ok = WriteFile(file, text.data(), textBytes, &written, 0) && written == textBytes;
+    }
+
+    BOOL flushOk = ok && FlushFileBuffers(file);
+    DWORD error = flushOk ? ERROR_SUCCESS : GetLastError();
+    CloseHandle(file);
+
+    if (!flushOk) {
+        DeleteFileW(path.c_str());
+        SetLastError(error ? error : ERROR_WRITE_FAULT);
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
+static BOOL PrepareRegistryImportFileString(const std::wstring& sourcePath, std::wstring& importPath, std::wstring& tempPath) {
+    importPath.clear();
+    tempPath.clear();
+
+    std::vector<BYTE> bytes;
+    if (!LoadBinaryFileStringLimited(sourcePath.c_str(), XHL_REG_FILE_MAX_BYTES, bytes)) {
+        return FALSE;
+    }
+
+    std::wstring text;
+    if (!DecodeTextBytesToStringLenient(bytes.data(), (DWORD)bytes.size(), text) || text.empty()) {
+        SetLastError(ERROR_INVALID_DATA);
+        return FALSE;
+    }
+
+    NormalizeLineBreaksToCrLf(text);
+
+    if (!BuildRegistryImportTempPathString(tempPath)) {
+        return FALSE;
+    }
+    if (!WriteUtf16LeTextFileString(tempPath, text)) {
+        tempPath.clear();
+        return FALSE;
+    }
+
+    importPath = tempPath;
+    return TRUE;
+}
+
 static RegImportResult ImportRegistryFileString(const std::wstring& regPath, const std::wstring& workingDirectory, RegImportTask* task) {
     if (task) {
         task->stage = RegImportStageNone;
@@ -3889,10 +4469,18 @@ static RegImportResult ImportRegistryFileString(const std::wstring& regPath, con
         return RegImportFailed;
     }
 
+    TempRegistryFile tempRegistryFile;
+    std::wstring importPath;
+    if (!PrepareRegistryImportFileString(regPath, importPath, tempRegistryFile.path)) {
+        DWORD prepareError = GetLastError();
+        SetRegImportDetail(task, RegImportStagePrepareFile, prepareError ? prepareError : ERROR_INVALID_DATA, 1);
+        return RegImportFailed;
+    }
+
     std::wstring commandLine = L"\"";
     commandLine += regExe;
     commandLine += L"\" import \"";
-    commandLine += regPath;
+    commandLine += importPath;
     commandLine += L"\"";
 
     STARTUPINFOW startupInfo;
@@ -4039,6 +4627,8 @@ static const WCHAR* RegImportStageName(RegImportStage stage) {
         return L"GetExitCode";
     case RegImportStageProcessExit:
         return L"ProcessExit";
+    case RegImportStagePrepareFile:
+        return L"PrepareFile";
     default:
         return L"None";
     }
@@ -4191,6 +4781,75 @@ static void ClearMode2Elements() {
     }
 }
 
+static void RefreshMode2ElementDisplayText(Mode2Element* element) {
+    if (!element) {
+        return;
+    }
+
+    CopyText(element->displayText, XHL_MAX_TEXT, element->text);
+    ApplyModeVariables(ModeWindow, element->displayText, XHL_MAX_TEXT);
+
+    if (element->kind == Mode2ElementTextBox) {
+        ExpandLineBreakEscapes(element->displayText, XHL_MAX_TEXT);
+    } else if (element->kind == Mode2ElementText) {
+        TruncateText(element->displayText, XHL_TEXT_DISPLAY_MAX_CHARS);
+    } else if (IsMode2ButtonKind(element->kind)) {
+        TruncateText(element->displayText, XHL_BUTTON_DISPLAY_MAX_CHARS);
+    }
+}
+
+static BOOL ResolveMode2RuntimePath(const WCHAR* configuredPath, const WCHAR* requiredExtension, BOOL useRelativePath, std::wstring& out) {
+    std::wstring path = configuredPath ? configuredPath : L"";
+    if (!ApplyModeVariablesString(ModeWindow, path)) {
+        out.clear();
+        return FALSE;
+    }
+    return ResolveConfiguredFileString(path, requiredExtension, useRelativePath, out) == PathResolveOk;
+}
+
+static void RefreshMode2RuntimeContent(HWND window) {
+    (void)window;
+
+    for (UINT i = 0; i < XHL_MODE2_ELEMENT_COUNT; ++i) {
+        Mode2Element* element = &g_mode2Elements[i];
+        if (!element->visible || !element->control) {
+            continue;
+        }
+
+        if (element->kind == Mode2ElementTextBox) {
+            RefreshMode2ElementDisplayText(element);
+            SetWindowTextW(element->control, element->displayText);
+        } else if (element->kind == Mode2ElementText) {
+            RefreshMode2ElementDisplayText(element);
+            SetWindowTextW(element->control, element->displayText);
+        } else if (IsMode2ButtonKind(element->kind)) {
+            RefreshMode2ElementDisplayText(element);
+            if (!(element->kind == Mode2ElementRegButton
+                && InterlockedCompareExchange(&g_regImportInProgress, 0, 0) != 0
+                && !IsWindowEnabled(element->control))) {
+                SetWindowTextW(element->control, element->displayText);
+            }
+        } else if (element->kind == Mode2ElementTextFileBox) {
+            std::wstring textPath;
+            std::wstring fileText;
+            if (ResolveMode2RuntimePath(element->textFileName, L"", element->textFileUseRelativePath, textPath)
+                && LoadDisplayTextFileStringLimited(textPath.c_str(), XHL_TEXT_FILE_MAX_BYTES, fileText)) {
+                g_mode2TextFileDisplayTexts[i].swap(fileText);
+            } else {
+                g_mode2TextFileDisplayTexts[i].clear();
+            }
+            SetWindowTextW(element->control, g_mode2TextFileDisplayTexts[i].c_str());
+        } else if (element->kind == Mode2ElementTable) {
+            std::wstring csvPath;
+            if (ResolveMode2RuntimePath(element->csvFileName, L".csv", element->csvUseRelativePath, csvPath)) {
+                PopulateTableControlFromCsv(element->control, csvPath);
+            } else {
+                PopulateTableControlFromCsv(element->control, L"");
+            }
+        }
+    }
+}
+
 static UINT LoadMode2Elements() {
     ClearMode2Elements();
 
@@ -4216,31 +4875,26 @@ static UINT LoadMode2Elements() {
         element->index = i;
         ReadIniText(section, L"HeightScale", L"1", type, 32);
         element->heightScale = NormalizeHeightScale(ParseUIntInRange(type, 1, 1, 3));
+        element->active = IsMode2ButtonKind(kind) ? ReadModeIniFlag(ModeWindow, section, L"Active", TRUE) : TRUE;
         element->minimizeOnClick = (kind == Mode2ElementOpenButton || kind == Mode2ElementMessageButton || kind == Mode2ElementRegButton)
             ? ReadModeIniFlag(ModeWindow, section, L"MinimizeOnClick", FALSE)
             : FALSE;
+        ReadIniText(section, L"ClickVariable", L"0", type, 32);
+        UINT clickVariable = ParseUIntInRange(type, 0, 0, XHL_MODE2_VARIABLE_COUNT);
+        element->clickVariableIndex = (IsMode2ButtonKind(kind) && clickVariable >= XHL_MODE2_BUTTON_VARIABLE_FIRST && clickVariable <= XHL_MODE2_VARIABLE_COUNT)
+            ? clickVariable - 1
+            : XHL_MODE2_VARIABLE_COUNT;
+        ReadIniText(section, L"ClickDelta", L"1", type, 32);
+        element->clickDelta = ParseIntInRange(type, 1, -1000000, 1000000);
         element->control = 0;
-        ReadModeIniText(ModeWindow, section, L"Text", L"", element->text, XHL_MAX_TEXT);
-        if (kind == Mode2ElementTextBox) {
-            ExpandLineBreakEscapes(element->text, XHL_MAX_TEXT);
-        }
+        element->inputClearButton = 0;
+        element->inputApplyButton = 0;
+        ReadIniText(section, L"Text", L"", element->text, XHL_MAX_TEXT);
         if (kind == Mode2ElementTextFileBox) {
             element->textFileUseRelativePath = ReadModeIniFlag(ModeWindow, section, L"TextFileUseRelativePath", TRUE);
-            ReadModeIniText(ModeWindow, section, L"TextFileName", L"", element->textFileName, XHL_MAX_TEXT);
-            std::wstring textPath;
-            std::wstring fileText;
-            if (ResolveConfiguredFileString(element->textFileName, L"", element->textFileUseRelativePath, textPath) == PathResolveOk
-                && LoadDisplayTextFileStringLimited(textPath.c_str(), XHL_TEXT_FILE_MAX_BYTES, fileText)) {
-                g_mode2TextFileDisplayTexts[count - 1].swap(fileText);
-            }
-        } else if (kind == Mode2ElementText) {
-            CopyText(element->displayText, XHL_MAX_TEXT, element->text);
-            TruncateText(element->displayText, XHL_TEXT_DISPLAY_MAX_CHARS);
-        } else if (IsMode2ButtonKind(kind)) {
-            CopyText(element->displayText, XHL_MAX_TEXT, element->text);
-            TruncateText(element->displayText, XHL_BUTTON_DISPLAY_MAX_CHARS);
+            ReadIniText(section, L"TextFileName", L"", element->textFileName, XHL_MAX_TEXT);
         } else {
-            CopyText(element->displayText, XHL_MAX_TEXT, element->text);
+            RefreshMode2ElementDisplayText(element);
         }
 
         if (kind == Mode2ElementOpenButton) {
@@ -4289,10 +4943,10 @@ static UINT LoadMode2Elements() {
             ExpandLineBreakEscapes(element->regTimeoutMessage, XHL_MAX_TEXT);
         } else if (kind == Mode2ElementTable) {
             element->csvUseRelativePath = ReadModeIniFlag(ModeWindow, section, L"CsvUseRelativePath", TRUE);
-            ReadModeIniText(ModeWindow, section, L"CsvFileName", L"", element->csvFileName, XHL_MAX_TEXT);
+            ReadIniText(section, L"CsvFileName", L"", element->csvFileName, XHL_MAX_TEXT);
         } else if (kind == Mode2ElementInput) {
             ReadIniText(section, L"Variable", L"1", type, 32);
-            element->inputVariableIndex = ParseUIntInRange(type, 1, 1, XHL_MODE2_VARIABLE_COUNT) - 1;
+            element->inputVariableIndex = ParseUIntInRange(type, 1, 1, XHL_MODE2_INPUT_VARIABLE_COUNT) - 1;
         }
     }
 
@@ -4320,6 +4974,9 @@ static void CreateMode2Controls(HWND window) {
                 (HMENU)(UINT_PTR)(XHL_MODE2_CONTROL_ID_BASE + element->index),
                 0,
                 0);
+            if (element->control) {
+                EnableWindow(element->control, element->active);
+            }
         } else if (element->kind == Mode2ElementTextBox || element->kind == Mode2ElementTextFileBox) {
             const WCHAR* editText = element->kind == Mode2ElementTextFileBox ? g_mode2TextFileDisplayTexts[i].c_str() : element->displayText;
             element->control = CreateWindowExW(
@@ -4379,9 +5036,22 @@ static void CreateMode2Controls(HWND window) {
             }
         } else if (element->kind == Mode2ElementInput) {
             const WCHAR* value = L"";
-            if (element->inputVariableIndex < XHL_MODE2_VARIABLE_COUNT) {
+            if (element->inputVariableIndex < XHL_MODE2_INPUT_VARIABLE_COUNT) {
                 value = g_mode2VariableValues[element->inputVariableIndex];
             }
+            element->inputClearButton = CreateWindowExW(
+                0,
+                L"BUTTON",
+                L"X",
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+                0,
+                0,
+                0,
+                0,
+                window,
+                (HMENU)(UINT_PTR)(XHL_MODE2_INPUT_CLEAR_ID_BASE + element->index),
+                GetModuleHandleW(0),
+                0);
             element->control = CreateWindowExW(
                 WS_EX_CLIENTEDGE,
                 L"EDIT",
@@ -4395,6 +5065,19 @@ static void CreateMode2Controls(HWND window) {
                 (HMENU)(UINT_PTR)(XHL_MODE2_CONTROL_ID_BASE + element->index),
                 GetModuleHandleW(0),
                 0);
+            element->inputApplyButton = CreateWindowExW(
+                0,
+                L"BUTTON",
+                L"\x2713",
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+                0,
+                0,
+                0,
+                0,
+                window,
+                (HMENU)(UINT_PTR)(XHL_MODE2_INPUT_APPLY_ID_BASE + element->index),
+                GetModuleHandleW(0),
+                0);
             if (element->control) {
                 SendMessageW(element->control, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(6, 6));
             }
@@ -4402,18 +5085,69 @@ static void CreateMode2Controls(HWND window) {
     }
 }
 
-static void SyncMode2InputVariables() {
+static void ApplyMode2InputElement(HWND window, Mode2Element* element) {
+    if (!element || !element->visible || element->kind != Mode2ElementInput || !element->control) {
+        return;
+    }
+    if (element->inputVariableIndex >= XHL_MODE2_INPUT_VARIABLE_COUNT) {
+        return;
+    }
+    if (!g_mode2VariableEnabled[element->inputVariableIndex]) {
+        return;
+    }
+    GetWindowTextW(element->control, g_mode2VariableValues[element->inputVariableIndex], XHL_MAX_TEXT);
+    RefreshMode2RuntimeContent(window);
+    ApplyMode2VariableRules(window);
+}
+
+static Mode2Element* FindMode2InputByClearId(UINT controlId) {
+    if (controlId < XHL_MODE2_INPUT_CLEAR_ID_BASE) {
+        return 0;
+    }
+    UINT index = controlId - XHL_MODE2_INPUT_CLEAR_ID_BASE;
     for (UINT i = 0; i < XHL_MODE2_ELEMENT_COUNT; ++i) {
         Mode2Element* element = &g_mode2Elements[i];
-        if (!element->visible || element->kind != Mode2ElementInput || !element->control) {
-            continue;
+        if (element->visible && element->kind == Mode2ElementInput && element->index == index) {
+            return element;
         }
-        if (element->inputVariableIndex >= XHL_MODE2_VARIABLE_COUNT) {
-            continue;
-        }
-        GetWindowTextW(element->control, g_mode2VariableValues[element->inputVariableIndex], XHL_MAX_TEXT);
-        g_mode2VariableEnabled[element->inputVariableIndex] = TRUE;
     }
+    return 0;
+}
+
+static Mode2Element* FindMode2InputByApplyId(UINT controlId) {
+    if (controlId < XHL_MODE2_INPUT_APPLY_ID_BASE) {
+        return 0;
+    }
+    UINT index = controlId - XHL_MODE2_INPUT_APPLY_ID_BASE;
+    for (UINT i = 0; i < XHL_MODE2_ELEMENT_COUNT; ++i) {
+        Mode2Element* element = &g_mode2Elements[i];
+        if (element->visible && element->kind == Mode2ElementInput && element->index == index) {
+            return element;
+        }
+    }
+    return 0;
+}
+
+static void ApplyMode2ButtonClickVariable(HWND window, Mode2Element* element) {
+    if (!element || element->clickVariableIndex >= XHL_MODE2_VARIABLE_COUNT) {
+        return;
+    }
+    if (element->clickVariableIndex < XHL_MODE2_INPUT_VARIABLE_COUNT || !g_mode2VariableEnabled[element->clickVariableIndex]) {
+        return;
+    }
+
+    int current = ParseIntInRange(g_mode2VariableValues[element->clickVariableIndex], 0, -1000000, 1000000);
+    long long next = (long long)current + (long long)element->clickDelta;
+    if (next > 1000000) {
+        next = 1000000;
+    } else if (next < -1000000) {
+        next = -1000000;
+    }
+
+    g_mode2VariableValues[element->clickVariableIndex][0] = L'\0';
+    AppendInt(g_mode2VariableValues[element->clickVariableIndex], XHL_MAX_TEXT, (int)next);
+    RefreshMode2RuntimeContent(window);
+    ApplyMode2VariableRules(window);
 }
 
 static Mode2Element* FindMode2ElementById(UINT controlId) {
@@ -4431,13 +5165,13 @@ static Mode2Element* FindMode2ElementById(UINT controlId) {
     return 0;
 }
 
-static void StartMode2RegistryImport(HWND window, Mode2Element* element, const std::wstring& regPath, const std::wstring& workingDirectory) {
+static BOOL StartMode2RegistryImport(HWND window, Mode2Element* element, const std::wstring& regPath, const std::wstring& workingDirectory) {
     if (!element || !element->control) {
-        return;
+        return FALSE;
     }
     if (InterlockedCompareExchange(&g_regImportInProgress, 1, 0) != 0) {
         ShowRuntimeError(window, L"注册表正在导入，请等待当前操作完成。", L"註冊表正在導入，請等待當前操作完成。", L"Registry import is already running. Please wait for it to finish.");
-        return;
+        return FALSE;
     }
 
     RegImportTask* task = new RegImportTask;
@@ -4462,20 +5196,23 @@ static void StartMode2RegistryImport(HWND window, Mode2Element* element, const s
     HANDLE thread = CreateThread(0, 0, RegImportThreadProc, task, 0, 0);
     if (!thread) {
         SetWindowTextW(element->control, task->originalText.c_str());
-        EnableWindow(element->control, TRUE);
+        EnableWindow(element->control, element->active);
         InterlockedExchange(&g_regImportInProgress, 0);
         delete task;
         ShowRuntimeError(window, L"注册表导入失败。", L"註冊表導入失敗。", L"Registry import failed.");
-        return;
+        return FALSE;
     }
     CloseHandle(thread);
+    return TRUE;
 }
 
 static void RunMode2ButtonAction(HWND window, UINT controlId) {
-    SyncMode2InputVariables();
-
     Mode2Element* element = FindMode2ElementById(controlId);
     if (!element) {
+        return;
+    }
+
+    if (!element->active) {
         return;
     }
 
@@ -4486,6 +5223,7 @@ static void RunMode2ButtonAction(HWND window, UINT controlId) {
     if (element->kind == Mode2ElementOpenButton) {
         WCHAR section[32];
         Mode2ElementSection(element->index, section, 32);
+        BOOL commandSent = FALSE;
         for (UINT i = 0; i < XHL_MODE2_BUTTON_RUN_COUNT; ++i) {
             WCHAR key[32];
             CopyText(key, 32, L"Run");
@@ -4536,7 +5274,12 @@ static void RunMode2ButtonAction(HWND window, UINT controlId) {
                 ShowRuntimeError(window, L"启动参数过长或无法解析。", L"啟動參數過長或無法解析。", L"Arguments are too long or cannot be resolved.");
                 continue;
             }
-            OpenConfiguredTargetString(window, targetPath, arguments, workingDirectory, TRUE);
+            if (OpenConfiguredTargetString(window, targetPath, arguments, workingDirectory, TRUE)) {
+                commandSent = TRUE;
+            }
+        }
+        if (commandSent) {
+            ApplyMode2ButtonClickVariable(window, element);
         }
         return;
     }
@@ -4548,6 +5291,7 @@ static void RunMode2ButtonAction(HWND window, UINT controlId) {
         ReadModeIniText(ModeWindow, section, L"Message", L"", messageText, XHL_MAX_TEXT);
         ExpandLineBreakEscapes(messageText, XHL_MAX_TEXT);
         ShowAppMessage(window, messageText, g_displayTitle, TD_INFORMATION_ICON, MB_ICONINFORMATION);
+        ApplyMode2ButtonClickVariable(window, element);
         return;
     }
 
@@ -4589,11 +5333,14 @@ static void RunMode2ButtonAction(HWND window, UINT controlId) {
         ExpandLineBreakEscapes(element->regFailureMessage, XHL_MAX_TEXT);
         ExpandLineBreakEscapes(element->regTimeoutMessage, XHL_MAX_TEXT);
 
-        StartMode2RegistryImport(window, element, regPath, workingDirectory);
+        if (StartMode2RegistryImport(window, element, regPath, workingDirectory)) {
+            ApplyMode2ButtonClickVariable(window, element);
+        }
         return;
     }
 
     if (element->kind == Mode2ElementCloseButton) {
+        ApplyMode2ButtonClickVariable(window, element);
         SendMessageW(window, WM_CLOSE, 0, 0);
         return;
     }
@@ -4963,6 +5710,49 @@ static UINT GraphReadHeightScaleCombo(HWND parent, int id, UINT fallback) {
     return 1;
 }
 
+static UINT GraphReadMode2ClickVariableCombo(HWND parent, int id, UINT fallback) {
+    HWND control = GetDlgItem(parent, id);
+    if (!control) {
+        return fallback;
+    }
+    int selected = (int)SendMessageW(control, CB_GETCURSEL, 0, 0);
+    if (selected <= 0) {
+        return XHL_MODE2_VARIABLE_COUNT;
+    }
+    UINT variableNumber = XHL_MODE2_BUTTON_VARIABLE_FIRST + (UINT)selected - 1;
+    if (variableNumber < XHL_MODE2_BUTTON_VARIABLE_FIRST || variableNumber > XHL_MODE2_VARIABLE_COUNT) {
+        return fallback;
+    }
+    return variableNumber - 1;
+}
+
+static UINT GraphReadMode2TargetElementCombo(HWND parent, int id, UINT fallback) {
+    HWND control = GetDlgItem(parent, id);
+    if (!control) {
+        return fallback;
+    }
+    int selected = (int)SendMessageW(control, CB_GETCURSEL, 0, 0);
+    if (selected < 0 || selected > (int)XHL_MODE2_ELEMENT_COUNT) {
+        return fallback;
+    }
+    return (UINT)selected;
+}
+
+static BOOL GraphReadMode2TargetActionCombo(HWND parent, int id, BOOL fallback) {
+    HWND control = GetDlgItem(parent, id);
+    if (!control) {
+        return fallback;
+    }
+    int selected = (int)SendMessageW(control, CB_GETCURSEL, 0, 0);
+    if (selected == 0) {
+        return TRUE;
+    }
+    if (selected == 1) {
+        return FALSE;
+    }
+    return fallback;
+}
+
 static UINT GraphReadSplashScaleCombo(HWND parent, int id, UINT fallback) {
     HWND control = GetDlgItem(parent, id);
     if (!control) {
@@ -4985,15 +5775,15 @@ static void GraphReadTypeCombo(HWND parent, int id, WCHAR* out, UINT capacity) {
         return;
     }
     int selected = (int)SendMessageW(control, CB_GETCURSEL, 0, 0);
-    if (selected == 0) CopyText(out, capacity, L"Text");
-    else if (selected == 1) CopyText(out, capacity, L"TextBox");
-    else if (selected == 2) CopyText(out, capacity, L"TextFileBox");
-    else if (selected == 3) CopyText(out, capacity, L"Input");
-    else if (selected == 4) CopyText(out, capacity, L"OpenButton");
-    else if (selected == 5) CopyText(out, capacity, L"MessageButton");
-    else if (selected == 6) CopyText(out, capacity, L"RegButton");
-    else if (selected == 7) CopyText(out, capacity, L"Table");
-    else if (selected == 8) CopyText(out, capacity, L"CloseButton");
+    if (selected == 0) CopyText(out, capacity, L"Input");
+    else if (selected == 1) CopyText(out, capacity, L"Table");
+    else if (selected == 2) CopyText(out, capacity, L"Text");
+    else if (selected == 3) CopyText(out, capacity, L"TextBox");
+    else if (selected == 4) CopyText(out, capacity, L"TextFileBox");
+    else if (selected == 5) CopyText(out, capacity, L"CloseButton");
+    else if (selected == 6) CopyText(out, capacity, L"MessageButton");
+    else if (selected == 7) CopyText(out, capacity, L"OpenButton");
+    else if (selected == 8) CopyText(out, capacity, L"RegButton");
     else CopyText(out, capacity, L"TextBox");
 }
 
@@ -5031,12 +5821,20 @@ static int GraphM2ElementInputVariableId(UINT index) { return GraphM2ElementBase
 static int GraphM2ElementTextFileId(UINT index) { return GraphM2ElementBase(index) + 18; }
 static int GraphM2ElementTextFilePathId(UINT index) { return GraphM2ElementBase(index) + 19; }
 static int GraphM2ElementMinimizeId(UINT index) { return GraphM2ElementBase(index) + 20; }
+static int GraphM2ElementActiveId(UINT index) { return GraphM2ElementBase(index) + 21; }
+static int GraphM2ElementClickVariableId(UINT index) { return GraphM2ElementBase(index) + 22; }
+static int GraphM2ElementClickDeltaId(UINT index) { return GraphM2ElementBase(index) + 23; }
 static int GraphM2ElementRunId(UINT element, UINT run) { return GraphM2ElementBase(element) + 30 + (int)run * 10 + 1; }
 static int GraphM2ElementRunPathId(UINT element, UINT run) { return GraphM2ElementBase(element) + 30 + (int)run * 10 + 2; }
 static int GraphM2ElementRunFileId(UINT element, UINT run) { return GraphM2ElementBase(element) + 30 + (int)run * 10 + 3; }
 static int GraphM2ElementRunArgsId(UINT element, UINT run) { return GraphM2ElementBase(element) + 30 + (int)run * 10 + 4; }
 static int GraphM2ElementRunWorkModeId(UINT element, UINT run) { return GraphM2ElementBase(element) + 30 + (int)run * 10 + 5; }
 static int GraphM2ElementRunWorkDirId(UINT element, UINT run) { return GraphM2ElementBase(element) + 30 + (int)run * 10 + 6; }
+static int GraphM2VariableBase(UINT index) { return XHL_EDITOR_ID_M2_VARIABLE_BASE + (int)index * 10; }
+static int GraphM2VariableEnableId(UINT index) { return GraphM2VariableBase(index) + 1; }
+static int GraphM2VariableAnswerId(UINT index) { return GraphM2VariableBase(index) + 2; }
+static int GraphM2VariableTargetElementId(UINT index) { return GraphM2VariableBase(index) + 3; }
+static int GraphM2VariableTargetActiveId(UINT index) { return GraphM2VariableBase(index) + 4; }
 
 static HWND GraphLabelAt(const WCHAR* text, int x, int y, int width, int height) {
     return GraphPageControl(L"STATIC", text, SS_LEFT | SS_CENTERIMAGE | SS_NOPREFIX, 0, x, y, width, height, 0);
@@ -5159,26 +5957,26 @@ static void GraphCustomWorkingDirectoryAt(int id, const WCHAR* value, const WCHA
 static HWND GraphTypeComboAt(int id, const WCHAR* type, int x, int y, int width) {
     BOOL chinese = GraphEditorUsesChinese();
     HWND combo = GraphPageControl(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, 0, x, y, width, 210, id);
+    SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)EditorText(chinese, L"输入框", L"輸入框", L"Input field"));
+    SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)EditorText(chinese, L"表格", L"表格", L"Table"));
     SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)EditorText(chinese, L"文本", L"文本", L"Text"));
     SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)EditorText(chinese, L"文本框（输入）", L"文本框（輸入）", L"TextBox"));
     SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)EditorText(chinese, L"文本框（读取）", L"文本框（讀取）", L"TextFileBox"));
-    SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)EditorText(chinese, L"输入框", L"輸入框", L"Input field"));
-    SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)EditorText(chinese, L"打开文件按钮", L"打開文件按鈕", L"Open button"));
-    SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)EditorText(chinese, L"弹窗按钮", L"彈窗按鈕", L"Message button"));
-    SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)EditorText(chinese, L"注册表按钮", L"註冊表按鈕", L"Registry button"));
-    SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)EditorText(chinese, L"表格", L"表格", L"Table"));
     SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)EditorText(chinese, L"关闭按钮", L"關閉按鈕", L"Close button"));
+    SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)EditorText(chinese, L"弹窗按钮", L"彈窗按鈕", L"Message button"));
+    SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)EditorText(chinese, L"打开文件按钮", L"打開文件按鈕", L"Open button"));
+    SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)EditorText(chinese, L"注册表按钮", L"註冊表按鈕", L"Registry button"));
     Mode2ElementKind kind = Mode2KindFromType(type);
-    int selected = 1;
-    if (kind == Mode2ElementText) selected = 0;
-    else if (kind == Mode2ElementTextBox) selected = 1;
-    else if (kind == Mode2ElementTextFileBox) selected = 2;
-    else if (kind == Mode2ElementInput) selected = 3;
-    else if (kind == Mode2ElementOpenButton) selected = 4;
-    else if (kind == Mode2ElementMessageButton) selected = 5;
-    else if (kind == Mode2ElementRegButton) selected = 6;
-    else if (kind == Mode2ElementTable) selected = 7;
-    else if (kind == Mode2ElementCloseButton) selected = 8;
+    int selected = 3;
+    if (kind == Mode2ElementInput) selected = 0;
+    else if (kind == Mode2ElementTable) selected = 1;
+    else if (kind == Mode2ElementText) selected = 2;
+    else if (kind == Mode2ElementTextBox) selected = 3;
+    else if (kind == Mode2ElementTextFileBox) selected = 4;
+    else if (kind == Mode2ElementCloseButton) selected = 5;
+    else if (kind == Mode2ElementMessageButton) selected = 6;
+    else if (kind == Mode2ElementOpenButton) selected = 7;
+    else if (kind == Mode2ElementRegButton) selected = 8;
     SendMessageW(combo, CB_SETCURSEL, selected, 0);
     return combo;
 }
@@ -5195,8 +5993,24 @@ static HWND GraphSelectorAt(int id, UINT selected, UINT count, const WCHAR* pref
     return combo;
 }
 
-static HWND GraphMode2VariableComboAt(int id, UINT selected, int x, int y, int width) {
+static HWND GraphMode2InputVariableComboAt(int id, UINT selected, int x, int y, int width) {
     HWND combo = GraphPageControl(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, 0, x, y, width, 180, id);
+    for (UINT i = 0; i < XHL_MODE2_INPUT_VARIABLE_COUNT; ++i) {
+        WCHAR item[32];
+        CopyText(item, 32, L"%XHLM2V");
+        AppendUInt(item, 32, i + 1);
+        AppendText(item, 32, L"%");
+        SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)item);
+    }
+    if (selected >= XHL_MODE2_INPUT_VARIABLE_COUNT) {
+        selected = 0;
+    }
+    SendMessageW(combo, CB_SETCURSEL, selected, 0);
+    return combo;
+}
+
+static HWND GraphMode2VariableSelectorAt(int id, UINT selected, int x, int y, int width) {
+    HWND combo = GraphPageControl(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, 0, x, y, width, 220, id);
     for (UINT i = 0; i < XHL_MODE2_VARIABLE_COUNT; ++i) {
         WCHAR item[32];
         CopyText(item, 32, L"%XHLM2V");
@@ -5208,6 +6022,51 @@ static HWND GraphMode2VariableComboAt(int id, UINT selected, int x, int y, int w
         selected = 0;
     }
     SendMessageW(combo, CB_SETCURSEL, selected, 0);
+    return combo;
+}
+
+static HWND GraphMode2ClickVariableComboAt(int id, UINT selectedIndex, int x, int y, int width) {
+    BOOL chinese = GraphEditorUsesChinese();
+    HWND combo = GraphPageControl(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, 0, x, y, width, 180, id);
+    SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)EditorText(chinese, L"无", L"無", L"None"));
+    for (UINT i = XHL_MODE2_BUTTON_VARIABLE_FIRST; i <= XHL_MODE2_VARIABLE_COUNT; ++i) {
+        WCHAR item[32];
+        CopyText(item, 32, L"%XHLM2V");
+        AppendUInt(item, 32, i);
+        AppendText(item, 32, L"%");
+        SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)item);
+    }
+    int selected = 0;
+    if (selectedIndex >= XHL_MODE2_BUTTON_VARIABLE_FIRST - 1 && selectedIndex < XHL_MODE2_VARIABLE_COUNT) {
+        selected = (int)(selectedIndex - (XHL_MODE2_BUTTON_VARIABLE_FIRST - 1));
+    }
+    SendMessageW(combo, CB_SETCURSEL, selected, 0);
+    return combo;
+}
+
+static HWND GraphMode2TargetElementComboAt(int id, UINT targetElement, int x, int y, int width) {
+    BOOL chinese = GraphEditorUsesChinese();
+    HWND combo = GraphPageControl(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, 0, x, y, width, 220, id);
+    SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)EditorText(chinese, L"无", L"無", L"None"));
+    for (UINT i = 1; i <= XHL_MODE2_ELEMENT_COUNT; ++i) {
+        WCHAR item[64];
+        CopyText(item, 64, EditorText(chinese, L"元素 ", L"元素 ", L"Element "));
+        AppendUInt(item, 64, i);
+        SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)item);
+    }
+    if (targetElement > XHL_MODE2_ELEMENT_COUNT) {
+        targetElement = 0;
+    }
+    SendMessageW(combo, CB_SETCURSEL, targetElement, 0);
+    return combo;
+}
+
+static HWND GraphMode2TargetActionComboAt(int id, BOOL targetActive, int x, int y, int width) {
+    BOOL chinese = GraphEditorUsesChinese();
+    HWND combo = GraphPageControl(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, 0, x, y, width, 90, id);
+    SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)EditorText(chinese, L"设为激活", L"設為激活", L"Set Activate"));
+    SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)EditorText(chinese, L"设为未激活", L"設為未激活", L"Set Deactivate"));
+    SendMessageW(combo, CB_SETCURSEL, targetActive ? 0 : 1, 0);
     return combo;
 }
 
@@ -5279,7 +6138,17 @@ static void GraphLoadEditorState() {
         EditorMode2ElementConfig* element = &g_editorConfig.mode2Elements[i];
         element->show = ReadIniFlag(section, L"Show", FALSE);
         ReadIniText(section, L"Type", L"TextBox", element->type, 32);
+        element->active = ReadIniFlag(section, L"Active", TRUE);
         element->minimizeOnClick = ReadIniFlag(section, L"MinimizeOnClick", FALSE);
+        WCHAR clickVariableText[32];
+        ReadIniText(section, L"ClickVariable", L"0", clickVariableText, 32);
+        UINT clickVariable = ParseUIntInRange(clickVariableText, 0, 0, XHL_MODE2_VARIABLE_COUNT);
+        element->clickVariableIndex = clickVariable >= XHL_MODE2_BUTTON_VARIABLE_FIRST && clickVariable <= XHL_MODE2_VARIABLE_COUNT
+            ? clickVariable - 1
+            : XHL_MODE2_VARIABLE_COUNT;
+        WCHAR clickDeltaText[32];
+        ReadIniText(section, L"ClickDelta", L"1", clickDeltaText, 32);
+        element->clickDelta = ParseIntInRange(clickDeltaText, 1, -1000000, 1000000);
         WCHAR heightScaleText[32];
         ReadIniText(section, L"HeightScale", L"1", heightScaleText, 32);
         element->heightScale = NormalizeHeightScale(ParseUIntInRange(heightScaleText, 1, 1, 3));
@@ -5300,7 +6169,10 @@ static void GraphLoadEditorState() {
         ReadIniText(section, L"TextFileName", L"", element->textFileName, XHL_MAX_TEXT);
         WCHAR variableText[32];
         ReadIniText(section, L"Variable", L"1", variableText, 32);
-        element->inputVariableIndex = ParseUIntInRange(variableText, 1, 1, XHL_MODE2_VARIABLE_COUNT) - 1;
+        UINT inputVariable = 0;
+        element->inputVariableIndex = ParseUIntStrictInRange(variableText, 1, XHL_MODE2_INPUT_VARIABLE_COUNT, &inputVariable)
+            ? inputVariable - 1
+            : XHL_MODE2_VARIABLE_COUNT;
         for (UINT run = 0; run < XHL_MODE2_BUTTON_RUN_COUNT; ++run) {
             WCHAR key[32];
             CopyText(key, 32, L"Run"); AppendUInt(key, 32, run + 1);
@@ -5317,6 +6189,17 @@ static void GraphLoadEditorState() {
             CopyText(key, 32, L"WorkingDirectory"); AppendUInt(key, 32, run + 1);
             ReadIniText(section, key, L"", element->runs[run].workingDirectory, XHL_MAX_TEXT);
         }
+    }
+    for (UINT i = 0; i < XHL_MODE2_VARIABLE_COUNT; ++i) {
+        WCHAR section[32];
+        Mode2VariableSection(i + 1, section, 32);
+        EditorMode2VariableConfig* variable = &g_editorConfig.mode2Variables[i];
+        variable->enable = ReadIniFlag(section, L"Enable", FALSE);
+        ReadIniText(section, L"Answer", i >= XHL_MODE2_INPUT_VARIABLE_COUNT ? L"0" : L"", variable->answer, XHL_MAX_TEXT);
+        WCHAR targetText[32];
+        ReadIniText(section, L"TargetElement", L"0", targetText, 32);
+        variable->targetElement = ParseUIntInRange(targetText, 0, 0, XHL_MODE2_ELEMENT_COUNT);
+        variable->targetActive = ReadIniFlag(section, L"TargetActive", TRUE);
     }
 }
 
@@ -5355,7 +6238,12 @@ static void GraphReadPageToState() {
             EditorMode2ElementConfig* element = &g_editorConfig.mode2Elements[i];
             element->show = GraphGetCheck(g_editorPanel, GraphM2ElementShowId(i), element->show);
             GraphReadTypeCombo(g_editorPanel, GraphM2ElementTypeId(i), element->type, 32);
+            element->active = GraphGetCheck(g_editorPanel, GraphM2ElementActiveId(i), element->active);
             element->minimizeOnClick = GraphGetCheck(g_editorPanel, GraphM2ElementMinimizeId(i), element->minimizeOnClick);
+            element->clickVariableIndex = GraphReadMode2ClickVariableCombo(g_editorPanel, GraphM2ElementClickVariableId(i), element->clickVariableIndex);
+            WCHAR clickDeltaText[32];
+            GraphGetText(g_editorPanel, GraphM2ElementClickDeltaId(i), clickDeltaText, 32);
+            element->clickDelta = ParseIntInRange(clickDeltaText, element->clickDelta, -1000000, 1000000);
             element->heightScale = GraphReadHeightScaleCombo(g_editorPanel, GraphM2ElementHeightScaleId(i), element->heightScale);
             GraphGetText(g_editorPanel, GraphM2ElementTextId(i), element->text, XHL_MAX_TEXT);
             GraphGetText(g_editorPanel, GraphM2ElementMessageId(i), element->message, XHL_MAX_TEXT);
@@ -5363,7 +6251,7 @@ static void GraphReadPageToState() {
             element->regUseRelativePath = GraphReadPathCombo(g_editorPanel, GraphM2ElementRegPathId(i), element->regUseRelativePath);
             element->regWorkingDirectoryMode = GraphReadWorkingDirectoryCombo(g_editorPanel, GraphM2ElementRegWorkModeId(i), element->regWorkingDirectoryMode);
             GraphGetText(g_editorPanel, GraphM2ElementRegWorkDirId(i), element->regWorkingDirectory, XHL_MAX_TEXT);
-            element->inputVariableIndex = GraphReadComboIndex(g_editorPanel, GraphM2ElementInputVariableId(i), element->inputVariableIndex, XHL_MODE2_VARIABLE_COUNT);
+            element->inputVariableIndex = GraphReadComboIndex(g_editorPanel, GraphM2ElementInputVariableId(i), element->inputVariableIndex, XHL_MODE2_INPUT_VARIABLE_COUNT);
             GraphGetText(g_editorPanel, GraphM2ElementRegImportingId(i), element->regImportingText, XHL_MAX_TEXT);
             GraphGetText(g_editorPanel, GraphM2ElementRegSuccessId(i), element->regSuccessMessage, XHL_MAX_TEXT);
             GraphGetText(g_editorPanel, GraphM2ElementRegFailureId(i), element->regFailureMessage, XHL_MAX_TEXT);
@@ -5386,6 +6274,14 @@ static void GraphReadPageToState() {
                 break;
             }
             break;
+        }
+        if (GetDlgItem(g_editorPanel, XHL_EDITOR_ID_M2_VARIABLE_SELECTOR)) {
+            UINT i = g_editorMode2VariableIndex;
+            EditorMode2VariableConfig* variable = &g_editorConfig.mode2Variables[i];
+            variable->enable = GraphGetCheck(g_editorPanel, GraphM2VariableEnableId(i), variable->enable);
+            GraphGetText(g_editorPanel, GraphM2VariableAnswerId(i), variable->answer, XHL_MAX_TEXT);
+            variable->targetElement = GraphReadMode2TargetElementCombo(g_editorPanel, GraphM2VariableTargetElementId(i), variable->targetElement);
+            variable->targetActive = GraphReadMode2TargetActionCombo(g_editorPanel, GraphM2VariableTargetActiveId(i), variable->targetActive);
         }
     } else if (GetDlgItem(g_editorPanel, XHL_EDITOR_ID_MODE0_SPLASH_IMAGE)) {
         g_editorConfig.splashEnable = GraphGetCheck(g_editorPanel, XHL_EDITOR_ID_MODE0_SPLASH_ENABLE, g_editorConfig.splashEnable);
@@ -5470,7 +6366,19 @@ static BOOL GraphSaveStateToIni() {
         EditorMode2ElementConfig* element = &g_editorConfig.mode2Elements[i];
         GraphWriteBool(section, L"Show", element->show, &ok);
         GraphWriteText(section, L"Type", element->type, &ok);
+        GraphWriteBool(section, L"Active", element->active, &ok);
         GraphWriteBool(section, L"MinimizeOnClick", element->minimizeOnClick, &ok);
+        WCHAR clickText[32];
+        clickText[0] = L'\0';
+        if (element->clickVariableIndex >= XHL_MODE2_BUTTON_VARIABLE_FIRST - 1 && element->clickVariableIndex < XHL_MODE2_VARIABLE_COUNT) {
+            AppendUInt(clickText, 32, element->clickVariableIndex + 1);
+        } else {
+            AppendUInt(clickText, 32, 0);
+        }
+        GraphWriteText(section, L"ClickVariable", clickText, &ok);
+        clickText[0] = L'\0';
+        AppendInt(clickText, 32, element->clickDelta);
+        GraphWriteText(section, L"ClickDelta", clickText, &ok);
         GraphWriteText(section, L"HeightScale", HeightScaleToText(element->heightScale), &ok);
         WCHAR temp[XHL_MAX_TEXT];
         CopyText(temp, XHL_MAX_TEXT, element->text);
@@ -5516,6 +6424,17 @@ static BOOL GraphSaveStateToIni() {
             GraphWriteText(section, key, element->runs[run].workingDirectory, &ok);
         }
     }
+    for (UINT i = 0; i < XHL_MODE2_VARIABLE_COUNT; ++i) {
+        WCHAR section[32]; Mode2VariableSection(i + 1, section, 32);
+        EditorMode2VariableConfig* variable = &g_editorConfig.mode2Variables[i];
+        GraphWriteBool(section, L"Enable", variable->enable, &ok);
+        GraphWriteText(section, L"Answer", variable->answer, &ok);
+        WCHAR temp[32];
+        temp[0] = L'\0';
+        AppendUInt(temp, 32, variable->targetElement);
+        GraphWriteText(section, L"TargetElement", temp, &ok);
+        GraphWriteBool(section, L"TargetActive", variable->targetActive, &ok);
+    }
 
     g_graphSaveText = 0;
     if (!ok) {
@@ -5543,8 +6462,8 @@ static void GraphAddMode0Page() {
         L"启动图路径。留空表示不显示。只支持PNG，支持透明通道。", L"啟動圖路徑。留空表示不顯示。只支持PNG，支持透明通道。",
         L"Splash image path. Empty means disabled. PNG only. Alpha transparency is supported.");
     const WCHAR* splashPathModeTip = EditorText(chinese,
-        L"启动图路径类型。相对路径以exe所在目录为基准；绝对路径可使用Windows环境变量和%XHLROOT%。", L"啟動圖路徑類型。相對路徑以exe所在目錄為基準；絕對路徑可使用Windows環境變量和%XHLROOT%。",
-        L"Splash path mode. Relative paths use the exe folder. Absolute paths may use Windows environment variables and %XHLROOT%.");
+        L"启动图路径类型。相对路径以exe所在目录为基准，真实目标也必须仍在exe所在目录内；绝对路径可使用Windows环境变量和%XHLROOT%。", L"啟動圖路徑類型。相對路徑以exe所在目錄為基準，真實目標也必須仍在exe所在目錄內；絕對路徑可使用Windows環境變量和%XHLROOT%。",
+        L"Splash path mode. Relative paths use the exe folder, and the real target must still be inside it. Absolute paths may use Windows environment variables and %XHLROOT%.");
     const WCHAR* splashDurationTip = EditorText(chinese,
         L"启动图显示时间，单位毫秒。建议填写1000。程序会在时间到后自动关闭启动图。", L"啟動圖顯示時間，單位毫秒。建議填寫1000。程序會在時間到後自動關閉啟動圖。",
         L"Splash display time in milliseconds. 1000 is recommended. The splash closes automatically when time is up.");
@@ -5621,9 +6540,10 @@ static void GraphAddMode0Page() {
         notesTop + notesHeight - y - 20,
         XHL_EDITOR_ID_MODE0_README);
     if (readme) {
-        SendMessageW(readme, EM_SETLIMITTEXT, (WPARAM)(readmeText->length() + 1), 0);
+        std::wstring readmeDisplayText = NormalizedLineBreakCopy(*readmeText);
+        SendMessageW(readme, EM_SETLIMITTEXT, (WPARAM)(readmeDisplayText.length() + 1), 0);
         SendMessageW(readme, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(6, 6));
-        SetWindowTextW(readme, readmeText->c_str());
+        SetWindowTextW(readme, readmeDisplayText.c_str());
     }
 }
 
@@ -5634,8 +6554,8 @@ static void GraphAddMode1Page() {
         L"變量開關和替換內容。啟用後，程序運行時會將同名變量替換為右側內容，不會改寫配置文件原文。替換後的運行時文本最多32767個UTF-16字符，超過會視為無效。",
         L"Variable switch and replacement value. When enabled, the matching token is replaced at run time without rewriting the INI file. Runtime text after replacement is limited to 32767 UTF-16 characters; longer values are treated as invalid.");
     const WCHAR* regPathModeTip = EditorText(chinese,
-        L"注册表路径类型。相对路径以exe所在目录为基准，只替换模式1变量；若替换后变成绝对路径也会跳过。绝对路径可使用Windows环境变量和%XHLROOT%。", L"註冊表路徑類型。相對路徑以exe所在目錄為基準，只替換模式1變量；若替換後變成絕對路徑也會跳過。絕對路徑可使用Windows環境變量和%XHLROOT%。",
-        L"Registry path mode. Relative paths are based on the executable folder and only Mode1 variables are replaced; if the result becomes absolute, it is skipped. Absolute paths may use Windows environment variables and %XHLROOT%.");
+        L"注册表路径类型。相对路径以exe所在目录为基准，只替换模式1变量；若替换后变成绝对路径也会跳过；真实目标也必须仍在exe所在目录内。绝对路径可使用Windows环境变量和%XHLROOT%。", L"註冊表路徑類型。相對路徑以exe所在目錄為基準，只替換模式1變量；若替換後變成絕對路徑也會跳過；真實目標也必須仍在exe所在目錄內。絕對路徑可使用Windows環境變量和%XHLROOT%。",
+        L"Registry path mode. Relative paths are based on the executable folder and only Mode1 variables are replaced; if the result becomes absolute, it is skipped; the real target must still be inside the executable folder. Absolute paths may use Windows environment variables and %XHLROOT%.");
     const WCHAR* regEnableTip = EditorText(chinese,
         L"勾选后，静默模式会尝试导入下方填写的 .reg 注册表文件。", L"勾選後，靜默模式會嘗試導入下方填寫的 .reg 註冊表文件。",
         L"When enabled, silent mode attempts to import the .reg file below.");
@@ -5643,8 +6563,8 @@ static void GraphAddMode1Page() {
         L"标记当前注册表文件已导入。勾选后静默模式会跳过注册表导入；成功导入后程序会自动勾选。", L"標記當前註冊表文件已導入。勾選後靜默模式會跳過註冊表導入；成功導入後程序會自動勾選。",
         L"Marks the registry file as already imported. When checked, silent mode skips registry import; the program checks it automatically after a successful import.");
     const WCHAR* regFileTip = EditorText(chinese,
-        L"注册表路径。相对路径只替换模式1变量，不能使用%XHLROOT%或系统环境变量；替换后若是绝对路径会跳过。最终路径必须以.reg结尾。", L"註冊表路徑。相對路徑只替換模式1變量，不能使用%XHLROOT%或系統環境變量；替換後若是絕對路徑會跳過。最終路徑必須以.reg結尾。",
-        L"Registry path. Relative paths only replace Mode1 variables and cannot use %XHLROOT% or system environment variables; if the result is absolute, it is skipped. The final path must end in .reg.");
+        L"注册表路径。相对路径只替换模式1变量，不能使用%XHLROOT%或系统环境变量；替换后若是绝对路径会跳过；真实目标也必须仍在exe所在目录内。最终路径必须以.reg结尾。", L"註冊表路徑。相對路徑只替換模式1變量，不能使用%XHLROOT%或系統環境變量；替換後若是絕對路徑會跳過；真實目標也必須仍在exe所在目錄內。最終路徑必須以.reg結尾。",
+        L"Registry path. Relative paths only replace Mode1 variables and cannot use %XHLROOT% or system environment variables; if the result is absolute, it is skipped; the real target must still be inside the executable folder. The final path must end in .reg.");
     const WCHAR* runSelectorTip = EditorText(chinese,
         L"运行项选择。静默模式最多支持5个运行项，选择后可编辑该项的开关、路径和启动参数。", L"運行項選擇。靜默模式最多支持5個運行項，選擇後可編輯該項的開關、路徑和啟動參數。",
         L"Run item selector. Silent mode supports up to 5 run items; choose one to edit its switch, path, and arguments.");
@@ -5652,11 +6572,11 @@ static void GraphAddMode1Page() {
         L"勾选后，这个运行项会在静默模式中执行。", L"勾選後，這個運行項會在靜默模式中執行。",
         L"When enabled, this run item runs in silent mode.");
     const WCHAR* runPathModeTip = EditorText(chinese,
-        L"文件路径类型。相对路径以exe所在目录为基准，只替换模式1变量；若替换后变成绝对路径也会跳过。绝对路径可使用Windows环境变量和%XHLROOT%。", L"文件路徑類型。相對路徑以exe所在目錄為基準，只替換模式1變量；若替換後變成絕對路徑也會跳過。絕對路徑可使用Windows環境變量和%XHLROOT%。",
-        L"File path mode. Relative paths are based on the executable folder and only Mode1 variables are replaced; if the result becomes absolute, it is skipped. Absolute paths may use Windows environment variables and %XHLROOT%.");
+        L"文件路径类型。相对路径以exe所在目录为基准，只替换模式1变量；若替换后变成绝对路径也会跳过；真实目标也必须仍在exe所在目录内。绝对路径可使用Windows环境变量和%XHLROOT%。", L"文件路徑類型。相對路徑以exe所在目錄為基準，只替換模式1變量；若替換後變成絕對路徑也會跳過；真實目標也必須仍在exe所在目錄內。絕對路徑可使用Windows環境變量和%XHLROOT%。",
+        L"File path mode. Relative paths are based on the executable folder and only Mode1 variables are replaced; if the result becomes absolute, it is skipped; the real target must still be inside the executable folder. Absolute paths may use Windows environment variables and %XHLROOT%.");
     const WCHAR* runFileTip = EditorText(chinese,
-        L"文件路径。相对路径只替换模式1变量，不能使用%XHLROOT%或系统环境变量；替换后若是绝对路径会跳过。无效路径会静默跳过。", L"文件路徑。相對路徑只替換模式1變量，不能使用%XHLROOT%或系統環境變量；替換後若是絕對路徑會跳過。無效路徑會靜默跳過。",
-        L"File path. Relative paths only replace Mode1 variables and cannot use %XHLROOT% or system environment variables; if the result is absolute, it is skipped. Invalid paths are skipped silently.");
+        L"文件路径。相对路径只替换模式1变量，不能使用%XHLROOT%或系统环境变量；替换后若是绝对路径会跳过；真实目标也必须仍在exe所在目录内。无效路径会静默跳过。", L"文件路徑。相對路徑只替換模式1變量，不能使用%XHLROOT%或系統環境變量；替換後若是絕對路徑會跳過；真實目標也必須仍在exe所在目錄內。無效路徑會靜默跳過。",
+        L"File path. Relative paths only replace Mode1 variables and cannot use %XHLROOT% or system environment variables; if the result is absolute, it is skipped; the real target must still be inside the executable folder. Invalid paths are skipped silently.");
     const WCHAR* runArgsTip = EditorText(chinese,
         L"填写启动参数。主要用于打开程序；支持Windows环境变量和%XHLROOT%；打开普通文件时通常留空。", L"填寫啟動參數。主要用於打開程序；支持Windows環境變量和%XHLROOT%；打開普通文件時通常留空。",
         L"Optional launch arguments. Mainly used for programs; supports Windows environment variables and %XHLROOT%; usually empty for regular files.");
@@ -5664,8 +6584,8 @@ static void GraphAddMode1Page() {
         L"工作目录模式。目标目录表示目标文件所在目录；启动器目录表示exe所在目录；自定义目录表示使用右侧填写的目录。", L"工作目錄模式。目標目錄表示目標文件所在目錄；啟動器目錄表示exe所在目錄；自定義目錄表示使用右側填寫的目錄。",
         L"Working directory mode. Target folder uses the target file folder; Launcher folder uses the executable folder; Custom folder uses the folder on the right.");
     const WCHAR* workingDirTip = EditorText(chinese,
-        L"自定义工作目录。仅选择自定义目录时使用；支持模式1变量、Windows环境变量和%XHLROOT%；最终必须是存在的文件夹。", L"自定義工作目錄。僅選擇自定義目錄時使用；支持模式1變量、Windows環境變量和%XHLROOT%；最終必須是存在的文件夾。",
-        L"Custom working directory. Used only with Custom folder; Mode1 variables, Windows environment variables, and %XHLROOT% are supported. The final path must be an existing folder.");
+        L"自定义工作目录。仅选择自定义目录时使用；支持模式1变量、Windows环境变量和%XHLROOT%；可以是绝对路径。若最终仍是相对路径，真实目标必须仍在exe所在目录内。最终必须是存在的文件夹。", L"自定義工作目錄。僅選擇自定義目錄時使用；支持模式1變量、Windows環境變量和%XHLROOT%；可以是絕對路徑。若最終仍是相對路徑，真實目標必須仍在exe所在目錄內。最終必須是存在的文件夾。",
+        L"Custom working directory. Used only with Custom folder; Mode1 variables, Windows environment variables, and %XHLROOT% are supported. It may be absolute. If the final path is still relative, the real target must stay inside the executable folder. The final path must be an existing folder.");
     GraphGroupAt(EditorText(chinese, L"变量", L"變量", L"Variables"), 0, 0, XHL_EDITOR_PAGE_WIDTH, 126);
     for (UINT i = 0; i < XHL_MODE1_VARIABLE_COUNT; ++i) {
         int column = i < 3 ? 0 : 1;
@@ -5737,11 +6657,11 @@ static void GraphAddMode2Page() {
         L"弹窗内容。仅弹窗使用；配置中保持一行，用\\n表示实际换行；支持模式2变量。", L"彈窗內容。僅彈窗使用；配置中保持一行，用\\n表示實際換行；支持模式2變量。",
         L"Message content. Used only by Message; keep it on one INI line and use \\n for line breaks. Mode2 variables are supported.");
     const WCHAR* regPathModeTip = EditorText(chinese,
-        L"注册表路径类型。仅注册表使用。相对路径以exe所在目录为基准，只替换模式2变量；若替换后变成绝对路径也会跳过。绝对路径可使用Windows环境变量和%XHLROOT%。", L"註冊表路徑類型。僅註冊表使用。相對路徑以exe所在目錄為基準，只替換模式2變量；若替換後變成絕對路徑也會跳過。絕對路徑可使用Windows環境變量和%XHLROOT%。",
-        L"Registry path mode. Used only by Registry. Relative paths are based on the executable folder and only Mode2 variables are replaced; if the result becomes absolute, it is skipped. Absolute paths may use Windows environment variables and %XHLROOT%.");
+        L"注册表路径类型。仅注册表使用。相对路径以exe所在目录为基准，只替换模式2变量；若替换后变成绝对路径也会跳过；真实目标也必须仍在exe所在目录内。绝对路径可使用Windows环境变量和%XHLROOT%。", L"註冊表路徑類型。僅註冊表使用。相對路徑以exe所在目錄為基準，只替換模式2變量；若替換後變成絕對路徑也會跳過；真實目標也必須仍在exe所在目錄內。絕對路徑可使用Windows環境變量和%XHLROOT%。",
+        L"Registry path mode. Used only by Registry. Relative paths are based on the executable folder and only Mode2 variables are replaced; if the result becomes absolute, it is skipped; the real target must still be inside the executable folder. Absolute paths may use Windows environment variables and %XHLROOT%.");
     const WCHAR* regFileTip = EditorText(chinese,
-        L"注册表路径。仅注册表使用；相对路径只替换模式2变量，不能使用%XHLROOT%或系统环境变量；替换后若是绝对路径会跳过。", L"註冊表路徑。僅註冊表使用；相對路徑只替換模式2變量，不能使用%XHLROOT%或系統環境變量；替換後若是絕對路徑會跳過。",
-        L"Registry path. Used only by Registry. Relative paths only replace Mode2 variables and cannot use %XHLROOT% or system environment variables; if the result is absolute, it is skipped.");
+        L"注册表路径。仅注册表使用；相对路径只替换模式2变量，不能使用%XHLROOT%或系统环境变量；替换后若是绝对路径会跳过；真实目标也必须仍在exe所在目录内。", L"註冊表路徑。僅註冊表使用；相對路徑只替換模式2變量，不能使用%XHLROOT%或系統環境變量；替換後若是絕對路徑會跳過；真實目標也必須仍在exe所在目錄內。",
+        L"Registry path. Used only by Registry. Relative paths only replace Mode2 variables and cannot use %XHLROOT% or system environment variables; if the result is absolute, it is skipped; the real target must still be inside the executable folder.");
     const WCHAR* regImportingTip = EditorText(chinese,
         L"导入中文字。仅注册表使用；点击后导入完成前显示在按钮上。留空时使用默认文字。", L"導入中文字。僅註冊表使用；點擊後導入完成前顯示在按鈕上。留空時使用預設文字。",
         L"Importing text. Used only by Registry. Shown on the button while import is running. Empty means default text.");
@@ -5761,11 +6681,11 @@ static void GraphAddMode2Page() {
         L"勾选后，点击打开文件元素时会执行该运行项。", L"勾選後，點擊打開文件元素時會執行該運行項。",
         L"When enabled, this run item runs when the Open file element is clicked.");
     const WCHAR* runPathModeTip = EditorText(chinese,
-        L"文件路径类型。仅打开文件使用。相对路径以exe所在目录为基准，只替换模式2变量；若替换后变成绝对路径也会跳过。绝对路径可使用Windows环境变量和%XHLROOT%。", L"文件路徑類型。僅打開文件使用。相對路徑以exe所在目錄為基準，只替換模式2變量；若替換後變成絕對路徑也會跳過。絕對路徑可使用Windows環境變量和%XHLROOT%。",
-        L"File path mode. Used only by Open file. Relative paths are based on the executable folder and only Mode2 variables are replaced; if the result becomes absolute, it is skipped. Absolute paths may use Windows environment variables and %XHLROOT%.");
+        L"文件路径类型。仅打开文件使用。相对路径以exe所在目录为基准，只替换模式2变量；若替换后变成绝对路径也会跳过；真实目标也必须仍在exe所在目录内。绝对路径可使用Windows环境变量和%XHLROOT%。", L"文件路徑類型。僅打開文件使用。相對路徑以exe所在目錄為基準，只替換模式2變量；若替換後變成絕對路徑也會跳過；真實目標也必須仍在exe所在目錄內。絕對路徑可使用Windows環境變量和%XHLROOT%。",
+        L"File path mode. Used only by Open file. Relative paths are based on the executable folder and only Mode2 variables are replaced; if the result becomes absolute, it is skipped; the real target must still be inside the executable folder. Absolute paths may use Windows environment variables and %XHLROOT%.");
     const WCHAR* runFileTip = EditorText(chinese,
-        L"文件路径。仅打开文件使用；相对路径只替换模式2变量，不能使用%XHLROOT%或系统环境变量；替换后若是绝对路径会跳过。", L"文件路徑。僅打開文件使用；相對路徑只替換模式2變量，不能使用%XHLROOT%或系統環境變量；替換後若是絕對路徑會跳過。",
-        L"File path. Used only by Open file. Relative paths only replace Mode2 variables and cannot use %XHLROOT% or system environment variables; if the result is absolute, it is skipped.");
+        L"文件路径。仅打开文件使用；相对路径只替换模式2变量，不能使用%XHLROOT%或系统环境变量；替换后若是绝对路径会跳过；真实目标也必须仍在exe所在目录内。", L"文件路徑。僅打開文件使用；相對路徑只替換模式2變量，不能使用%XHLROOT%或系統環境變量；替換後若是絕對路徑會跳過；真實目標也必須仍在exe所在目錄內。",
+        L"File path. Used only by Open file. Relative paths only replace Mode2 variables and cannot use %XHLROOT% or system environment variables; if the result is absolute, it is skipped; the real target must still be inside the executable folder.");
     const WCHAR* runArgsTip = EditorText(chinese,
         L"填写启动参数。主要用于打开程序；支持Windows环境变量和%XHLROOT%；打开普通文件时通常留空。", L"填寫啟動參數。主要用於打開程序；支持Windows環境變量和%XHLROOT%；打開普通文件時通常留空。",
         L"Optional launch arguments. Mainly used for programs; supports Windows environment variables and %XHLROOT%; usually empty for regular files.");
@@ -5773,11 +6693,11 @@ static void GraphAddMode2Page() {
         L"工作目录模式。目标目录表示目标文件所在目录；启动器目录表示exe所在目录；自定义目录表示使用右侧填写的目录。", L"工作目錄模式。目標目錄表示目標文件所在目錄；啟動器目錄表示exe所在目錄；自定義目錄表示使用右側填寫的目錄。",
         L"Working directory mode. Target folder uses the target file folder; Launcher folder uses the executable folder; Custom folder uses the folder on the right.");
     const WCHAR* workingDirTip = EditorText(chinese,
-        L"自定义工作目录。仅选择自定义目录时使用；支持模式2变量、Windows环境变量和%XHLROOT%；最终必须是存在的文件夹。", L"自定義工作目錄。僅選擇自定義目錄時使用；支持模式2變量、Windows環境變量和%XHLROOT%；最終必須是存在的文件夾。",
-        L"Custom working directory. Used only with Custom folder; Mode2 variables, Windows environment variables, and %XHLROOT% are supported. The final path must be an existing folder.");
+        L"自定义工作目录。仅选择自定义目录时使用；支持模式2变量、Windows环境变量和%XHLROOT%；可以是绝对路径。若最终仍是相对路径，真实目标必须仍在exe所在目录内。最终必须是存在的文件夹。", L"自定義工作目錄。僅選擇自定義目錄時使用；支持模式2變量、Windows環境變量和%XHLROOT%；可以是絕對路徑。若最終仍是相對路徑，真實目標必須仍在exe所在目錄內。最終必須是存在的文件夾。",
+        L"Custom working directory. Used only with Custom folder; Mode2 variables, Windows environment variables, and %XHLROOT% are supported. It may be absolute. If the final path is still relative, the real target must stay inside the executable folder. The final path must be an existing folder.");
     const WCHAR* tablePathModeTip = EditorText(chinese,
-        L"表格路径类型。仅表格使用。相对路径以exe所在目录为基准，只替换模式2变量；若替换后变成绝对路径也会跳过。绝对路径可使用Windows环境变量和%XHLROOT%。", L"表格路徑類型。僅表格使用。相對路徑以exe所在目錄為基準，只替換模式2變量；若替換後變成絕對路徑也會跳過。絕對路徑可使用Windows環境變量和%XHLROOT%。",
-        L"Table path mode. Used only by table elements. Relative paths are based on the executable folder and only Mode2 variables are replaced; if the result becomes absolute, it is skipped. Absolute paths may use Windows environment variables and %XHLROOT%.");
+        L"表格路径类型。仅表格使用。相对路径以exe所在目录为基准，只替换模式2变量；若替换后变成绝对路径也会跳过；真实目标也必须仍在exe所在目录内。绝对路径可使用Windows环境变量和%XHLROOT%。", L"表格路徑類型。僅表格使用。相對路徑以exe所在目錄為基準，只替換模式2變量；若替換後變成絕對路徑也會跳過；真實目標也必須仍在exe所在目錄內。絕對路徑可使用Windows環境變量和%XHLROOT%。",
+        L"Table path mode. Used only by table elements. Relative paths are based on the executable folder and only Mode2 variables are replaced; if the result becomes absolute, it is skipped; the real target must still be inside the executable folder. Absolute paths may use Windows environment variables and %XHLROOT%.");
     const WCHAR* tableFileTip = EditorText(chinese,
         L"表格路径。仅表格使用；只支持.csv文件，最终路径必须以.csv结尾。第一行作为表头，后续行作为内容；最多显示前20列和1000行。", L"表格路徑。僅表格使用；只支持.csv文件，最終路徑必須以.csv結尾。第一行作為表頭，後續行作為內容；最多顯示前20列和1000行。",
         L"Table path. Used only by table elements. Only .csv files are supported; the final path must end in .csv. The first row is the header and later rows are content; up to 20 columns and 1000 rows are shown.");
@@ -5785,44 +6705,74 @@ static void GraphAddMode2Page() {
         L"高度倍率。仅两种文本框和表格使用；一倍、两倍、三倍分别约等于2个、4个、6个按钮高度。若选择三倍并显示较多文本框或表格，窗口可能超出屏幕。", L"高度倍率。僅兩種文本框和表格使用；一倍、兩倍、三倍分別約等於2個、4個、6個按鈕高度。若選擇三倍並顯示較多文本框或表格，窗口可能超出屏幕。",
         L"Height scale. Used only by both TextBox types and Table. 1x, 2x, and 3x are about 2, 4, and 6 button heights. With 3x and many TextBox or Table elements, the window may exceed the screen.");
     const WCHAR* textFilePathModeTip = EditorText(chinese,
-        L"文本路径类型。仅文本框（读取）使用。相对路径以exe所在目录为基准，只替换模式2变量；若替换后变成绝对路径也会跳过。绝对路径可使用Windows环境变量和%XHLROOT%。", L"文本路徑類型。僅文本框（讀取）使用。相對路徑以exe所在目錄為基準，只替換模式2變量；若替換後變成絕對路徑也會跳過。絕對路徑可使用Windows環境變量和%XHLROOT%。",
-        L"Text file path mode. Used only by TextFileBox. Relative paths are based on the executable folder and only Mode2 variables are replaced; if the result becomes absolute, it is skipped. Absolute paths may use Windows environment variables and %XHLROOT%.");
+        L"文本路径类型。仅文本框（读取）使用。相对路径以exe所在目录为基准，只替换模式2变量；若替换后变成绝对路径也会跳过；真实目标也必须仍在exe所在目录内。绝对路径可使用Windows环境变量和%XHLROOT%。", L"文本路徑類型。僅文本框（讀取）使用。相對路徑以exe所在目錄為基準，只替換模式2變量；若替換後變成絕對路徑也會跳過；真實目標也必須仍在exe所在目錄內。絕對路徑可使用Windows環境變量和%XHLROOT%。",
+        L"Text file path mode. Used only by TextFileBox. Relative paths are based on the executable folder and only Mode2 variables are replaced; if the result becomes absolute, it is skipped; the real target must still be inside the executable folder. Absolute paths may use Windows environment variables and %XHLROOT%.");
     const WCHAR* textFileTip = EditorText(chinese,
         L"文本路径。仅文本框（读取）使用；读取本地文本文件并显示为只读滚动文本。优先按UTF-8读取；如果不是有效UTF-8，会按系统默认编码转换后显示。支持 CRLF 和 LF 换行。文件最大约4MB。",
         L"文本路徑。僅文本框（讀取）使用；讀取本地文本文件並顯示為只讀滾動文本。優先按UTF-8讀取；如果不是有效UTF-8，會按系統預設編碼轉換後顯示。支持 CRLF 和 LF 換行。文件最大約4MB。",
         L"Text file path. Used only by TextFileBox; reads a local text file and shows it as read-only scrolling text. UTF-8 is used first; if it is not valid UTF-8, the system default code page is used. CRLF and LF line breaks are supported. File size is up to about 4 MB.");
     const WCHAR* inputVariableTip = EditorText(chinese,
-        L"输入框变量。仅输入框使用；用户在窗口中输入的内容会作为所选模式2变量的临时值，供之后点击按钮时替换使用；不会写回配置文件。多个输入框写同一变量时，元素编号靠后的输入框会覆盖前面的值。替换后的运行时文本最多32767个UTF-16字符，超过会视为无效。",
-        L"輸入框變量。僅輸入框使用；用戶在窗口中輸入的內容會作為所選模式2變量的臨時值，供之後點擊按鈕時替換使用；不會寫回配置文件。多個輸入框寫同一變量時，元素編號靠後的輸入框會覆蓋前面的值。替換後的運行時文本最多32767個UTF-16字符，超過會視為無效。",
-        L"Input variable. Used only by Input; text entered in the window becomes the selected Mode2 variable value for later button actions. It is not written back to the INI file. If multiple Input elements write the same variable, the later element number overwrites earlier ones. Runtime text after replacement is limited to 32767 UTF-16 characters; longer values are treated as invalid.");
+        L"输入框变量。仅输入框使用；只能选择%XHLM2V1%到%XHLM2V6%。用户点输入框右侧对勾后，当前输入内容会成为所选变量的临时值；左侧叉只清空输入框，不会修改变量。不会写回配置文件。替换后的运行时文本最多32767个UTF-16字符，超过会视为无效。",
+        L"輸入框變量。僅輸入框使用；只能選擇%XHLM2V1%到%XHLM2V6%。用戶點輸入框右側對勾後，當前輸入內容會成為所選變量的臨時值；左側叉只清空輸入框，不會修改變量。不會寫回配置文件。替換後的運行時文本最多32767個UTF-16字符，超過會視為無效。",
+        L"Input variable. Used only by Input; choose %XHLM2V1% to %XHLM2V6%. After the user clicks the apply button on the right, the current input text becomes the temporary variable value. The clear button on the left only clears the input box and does not change the variable. The value is not written back to the INI. Runtime text after replacement is limited to 32767 UTF-16 characters; longer values are treated as invalid.");
+    const WCHAR* activeTip = EditorText(chinese,
+        L"按钮初始状态。未激活的按钮不可点击，但变量规则可以在窗口运行中启用或禁用它。", L"按鈕初始狀態。未激活的按鈕不可點擊，但變量規則可以在窗口運行中啟用或禁用它。",
+        L"Initial button state. Disabled buttons cannot be clicked, but variable rules can enable or disable them while the window is open.");
+    const WCHAR* clickVariableTip = EditorText(chinese,
+        L"按钮变量。只能选择%XHLM2V7%到%XHLM2V12%，或选择无。按钮动作开始后，该变量会按右侧数值变化。", L"按鈕變量。只能選擇%XHLM2V7%到%XHLM2V12%，或選擇無。按鈕動作開始後，該變量會按右側數值變化。",
+        L"Button variable. Choose %XHLM2V7% to %XHLM2V12%, or None. After this button action starts, the variable changes by the delta value on the right.");
+    const WCHAR* clickDeltaTip = EditorText(chinese,
+        L"按钮变量变化值。按钮动作开始后，把这个数值加到所选按钮变量上；可以是正数、0或负数。", L"按鈕變量變化值。按鈕動作開始後，把這個數值加到所選按鈕變量上；可以是正數、0或負數。",
+        L"Button variable delta. After the button action starts, this value is added to the selected button variable. It can be positive, zero, or negative.");
+    const WCHAR* mode2VariableRuleTip = EditorText(chinese,
+        L"模式2变量规则。%XHLM2V1%到%XHLM2V6%由输入框对勾写入，%XHLM2V7%到%XHLM2V12%由按钮点击改变。变量值与标准答案严格一致时，只会设置目标按钮的激活状态。",
+        L"模式2變量規則。%XHLM2V1%到%XHLM2V6%由輸入框對勾寫入，%XHLM2V7%到%XHLM2V12%由按鈕點擊改變。變量值與標準答案嚴格一致時，只會設置目標按鈕的激活狀態。",
+        L"Mode2 variable rule. %XHLM2V1% to %XHLM2V6% are written by Input apply buttons. %XHLM2V7% to %XHLM2V12% are changed by button clicks. When the value strictly matches the answer, only the target button active state is set.");
 
     UINT i = g_editorMode2ElementIndex;
     EditorMode2ElementConfig* element = &g_editorConfig.mode2Elements[i];
     Mode2ElementKind kind = Mode2KindFromType(element->type);
+    BOOL buttonKind = IsMode2ButtonKind(kind);
     BOOL compactElement = (kind == Mode2ElementTable || kind == Mode2ElementTextFileBox || kind == Mode2ElementInput);
-    int elementGroupHeight = compactElement ? 62 : 96;
-    int detailTop = compactElement ? 74 : 108;
+    int elementGroupHeight = compactElement ? 62 : (buttonKind ? 130 : 96);
+    int detailTop = compactElement ? 74 : (buttonKind ? 142 : 108);
     int y = 28;
     GraphGroupAt(EditorText(chinese, L"界面元素", L"界面元素", L"Window elements"), 0, 0, XHL_EDITOR_PAGE_WIDTH, elementGroupHeight);
     GraphLabelTipAt(EditorText(chinese, L"元素", L"元素", L"Element"), elementTip, 18, y, 76, 24);
     GraphSelectorAt(XHL_EDITOR_ID_M2_ELEMENT_SELECTOR, g_editorMode2ElementIndex, XHL_MODE2_ELEMENT_COUNT, EditorText(chinese, L"元素 ", L"元素 ", L"Element "), 96, y, XHL_EDITOR_COMBO_WIDTH);
     HWND elementEnable = GraphCheckAt(EditorText(chinese, L"启用", L"啟用", L"Enable"), GraphM2ElementShowId(i), element->show, 236, y, 70);
     AddEditorTooltip(elementEnable, elementEnableTip);
-    GraphLabelTipAt(EditorText(chinese, L"类型", L"類型", L"Type"), elementTypeTip, 326, y, 64, 24);
-    GraphTypeComboAt(GraphM2ElementTypeId(i), element->type, 396, y, XHL_EDITOR_COMBO_WIDTH);
-    if (kind == Mode2ElementOpenButton || kind == Mode2ElementMessageButton || kind == Mode2ElementRegButton) {
-        HWND minimizeCheck = GraphCheckAt(EditorText(chinese, L"点击后最小化", L"點擊後最小化", L"Minimize"), GraphM2ElementMinimizeId(i), element->minimizeOnClick, 532, y, 104);
-        AddEditorTooltip(minimizeCheck, minimizeOnClickTip);
+    if (buttonKind) {
+        HWND activeCheck = GraphCheckAt(EditorText(chinese, L"激活", L"激活", L"Active"), GraphM2ElementActiveId(i), element->active, 306, y, 76);
+        AddEditorTooltip(activeCheck, activeTip);
     }
+    int typeLabelX = buttonKind ? 388 : 326;
+    int typeComboX = buttonKind ? 454 : 396;
+    GraphLabelTipAt(EditorText(chinese, L"类型", L"類型", L"Type"), elementTypeTip, typeLabelX, y, 64, 24);
+    GraphTypeComboAt(GraphM2ElementTypeId(i), element->type, typeComboX, y, XHL_EDITOR_COMBO_WIDTH);
 
     y += 34;
     if (kind != Mode2ElementTable && kind != Mode2ElementTextFileBox && kind != Mode2ElementInput) {
-        int textWidth = kind == Mode2ElementTextBox ? 300 : XHL_EDITOR_FIELD_RIGHT - 96;
+        int textWidth = buttonKind ? 300 : (kind == Mode2ElementTextBox ? 300 : XHL_EDITOR_FIELD_RIGHT - 96);
         GraphLabelTipAt(EditorText(chinese, L"显示文字", L"顯示文字", L"Text"), elementTextTip, 18, y, 76, 24);
         GraphEditAt(GraphM2ElementTextId(i), element->text, 96, y, textWidth);
         if (kind == Mode2ElementTextBox) {
             GraphLabelTipAt(EditorText(chinese, L"高度倍率", L"高度倍率", L"Height"), heightScaleTip, 414, y, 76, 24);
             GraphHeightScaleComboAt(GraphM2ElementHeightScaleId(i), element->heightScale, 496, y, 124);
+        }
+        if (buttonKind) {
+            y += 34;
+            GraphLabelTipAt(EditorText(chinese, L"按钮变量", L"按鈕變量", L"Click variable"), clickVariableTip, 18, y, 96, 24);
+            GraphMode2ClickVariableComboAt(GraphM2ElementClickVariableId(i), element->clickVariableIndex, 120, y, 126);
+            GraphLabelTipAt(EditorText(chinese, L"变化值", L"變化值", L"Delta"), clickDeltaTip, 264, y, 56, 24);
+            WCHAR deltaText[32];
+            deltaText[0] = L'\0';
+            AppendInt(deltaText, 32, element->clickDelta);
+            GraphEditAt(GraphM2ElementClickDeltaId(i), deltaText, 326, y, 64);
+            if (kind == Mode2ElementOpenButton || kind == Mode2ElementMessageButton || kind == Mode2ElementRegButton) {
+                HWND minimizeCheck = GraphCheckAt(EditorText(chinese, L"点击后最小化", L"點擊後最小化", L"Minimize"), GraphM2ElementMinimizeId(i), element->minimizeOnClick, 414, y, 126);
+                AddEditorTooltip(minimizeCheck, minimizeOnClickTip);
+            }
         }
     }
 
@@ -5894,8 +6844,25 @@ static void GraphAddMode2Page() {
     } else if (kind == Mode2ElementInput) {
         GraphGroupAt(EditorText(chinese, L"输入框", L"輸入框", L"Input"), 0, detailTop, XHL_EDITOR_PAGE_WIDTH, 62);
         GraphLabelTipAt(EditorText(chinese, L"变量", L"變量", L"Variable"), inputVariableTip, 18, y, 76, 24);
-        GraphMode2VariableComboAt(GraphM2ElementInputVariableId(i), element->inputVariableIndex, 96, y, XHL_EDITOR_COMBO_WIDTH);
+        GraphMode2InputVariableComboAt(GraphM2ElementInputVariableId(i), element->inputVariableIndex, 96, y, XHL_EDITOR_COMBO_WIDTH);
     }
+
+    int variableTop = 420;
+    y = variableTop + 28;
+    UINT variableIndex = g_editorMode2VariableIndex;
+    EditorMode2VariableConfig* variable = &g_editorConfig.mode2Variables[variableIndex];
+    GraphGroupAt(EditorText(chinese, L"变量规则", L"變量規則", L"Variable rules"), 0, variableTop, XHL_EDITOR_PAGE_WIDTH, 96);
+    GraphLabelTipAt(EditorText(chinese, L"变量", L"變量", L"Variable"), mode2VariableRuleTip, 18, y, 76, 24);
+    GraphMode2VariableSelectorAt(XHL_EDITOR_ID_M2_VARIABLE_SELECTOR, variableIndex, 96, y, XHL_EDITOR_COMBO_WIDTH);
+    HWND variableEnable = GraphCheckAt(EditorText(chinese, L"启用", L"啟用", L"Enable"), GraphM2VariableEnableId(variableIndex), variable->enable, 236, y, 70);
+    AddEditorTooltip(variableEnable, mode2VariableRuleTip);
+    GraphLabelTipAt(EditorText(chinese, L"目标元素", L"目標元素", L"Target"), mode2VariableRuleTip, 308, y, 54, 24);
+    GraphMode2TargetElementComboAt(GraphM2VariableTargetElementId(variableIndex), variable->targetElement, 364, y, 88);
+    GraphLabelTipAt(EditorText(chinese, L"动作", L"動作", L"Action"), mode2VariableRuleTip, 462, y, 46, 24);
+    GraphMode2TargetActionComboAt(GraphM2VariableTargetActiveId(variableIndex), variable->targetActive, 508, y, 132);
+    y += 34;
+    GraphLabelTipAt(EditorText(chinese, L"标准答案", L"標準答案", L"Answer"), mode2VariableRuleTip, 18, y, 76, 24);
+    GraphEditAt(GraphM2VariableAnswerId(variableIndex), variable->answer, 96, y, XHL_EDITOR_FIELD_RIGHT - 96);
 }
 
 static void GraphBuildPage() {
@@ -6126,6 +7093,12 @@ static LRESULT CALLBACK GraphEditorProc(HWND window, UINT message, WPARAM wParam
             GraphRebuildPanel(window);
             return 0;
         }
+        if (LOWORD(wParam) == XHL_EDITOR_ID_M2_VARIABLE_SELECTOR && HIWORD(wParam) == CBN_SELCHANGE) {
+            GraphReadPageToState();
+            g_editorMode2VariableIndex = GraphReadComboIndex(g_editorPanel, XHL_EDITOR_ID_M2_VARIABLE_SELECTOR, g_editorMode2VariableIndex, XHL_MODE2_VARIABLE_COUNT);
+            GraphRebuildPanel(window);
+            return 0;
+        }
         if (HIWORD(wParam) == CBN_SELCHANGE) {
             if (LOWORD(wParam) == XHL_EDITOR_ID_MODE0_SPLASH_PATH || LOWORD(wParam) == GraphM1RegPathId()) {
                 GraphReadPageToState();
@@ -6284,6 +7257,8 @@ static LRESULT CALLBACK Mode2WindowProc(HWND window, UINT message, WPARAM wParam
     switch (message) {
     case WM_CREATE:
         CreateMode2Controls(window);
+        RefreshMode2RuntimeContent(window);
+        ApplyMode2VariableRules(window);
         LayoutWindow(window, GetDpi(window));
         return 0;
     case XHL_WM_REG_IMPORT_DONE: {
@@ -6292,8 +7267,9 @@ static LRESULT CALLBACK Mode2WindowProc(HWND window, UINT message, WPARAM wParam
             RegImportResult result = (RegImportResult)wParam;
             InterlockedExchange(&g_regImportInProgress, 0);
             if (task->button && IsWindow(task->button)) {
-                SetWindowTextW(task->button, task->originalText.c_str());
-                EnableWindow(task->button, TRUE);
+                Mode2Element* element = FindMode2ElementByControl(task->button);
+                SetWindowTextW(task->button, element ? element->displayText : task->originalText.c_str());
+                EnableWindow(task->button, element ? element->active : TRUE);
             }
             if (result == RegImportSuccess) {
                 ShowAppMessage(window, task->successMessage.c_str(), g_displayTitle, TD_INFORMATION_ICON, MB_ICONINFORMATION);
@@ -6311,11 +7287,17 @@ static LRESULT CALLBACK Mode2WindowProc(HWND window, UINT message, WPARAM wParam
         return 0;
     }
     case WM_COMMAND:
-        if (HIWORD(wParam) == EN_CHANGE) {
-            SyncMode2InputVariables();
-            return 0;
-        }
         if (HIWORD(wParam) == BN_CLICKED) {
+            Mode2Element* clearInput = FindMode2InputByClearId(LOWORD(wParam));
+            if (clearInput && clearInput->control) {
+                SetWindowTextW(clearInput->control, L"");
+                return 0;
+            }
+            Mode2Element* applyInput = FindMode2InputByApplyId(LOWORD(wParam));
+            if (applyInput) {
+                ApplyMode2InputElement(window, applyInput);
+                return 0;
+            }
             RunMode2ButtonAction(window, LOWORD(wParam));
             return 0;
         }

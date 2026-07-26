@@ -1,4 +1,4 @@
-# Xiao Hammer Launcher
+﻿# Xiao Hammer Launcher
 
 [简体中文](README.zh-Hans.md) / [繁體中文](README.zh-Hant.md)
 
@@ -96,7 +96,7 @@ Folder\App.exe
 Folder/Sub/App.exe
 ```
 
-Relative paths are based on the EXE folder. They must not use a drive name, a UNC path, a root path, or `..` to leave the EXE folder.
+Relative paths are based on the EXE folder. They must not use a drive name, a UNC path, a root path, or `..` to leave the EXE folder. After Windows resolves the real target, the path must still be inside the EXE folder.
 
 Absolute path examples:
 
@@ -127,9 +127,17 @@ file://C:/Folder/App.exe
 
 Mode1 variables are `%XHLM1V1%` to `%XHLM1V6%`. Each has `Enable` and `Value`. If a variable is not enabled, its token is treated as normal text.
 
-Mode2 variables are `%XHLM2V1%` to `%XHLM2V6%`. They are written by Input elements in the window. The value is temporary and is not written back to the INI. If a token is used but no Input element writes that variable, the token is treated as normal text.
+Mode2 variables are `%XHLM2V1%` to `%XHLM2V12%`. They are temporary values used only while the window is open and are not written back to the INI.
 
-If several Mode2 Input elements write the same variable, the later element number wins.
+`%XHLM2V1%` to `%XHLM2V6%` are input variables. An Input element can write one of these variables when the user clicks the apply button on the right side of the input box. The clear button on the left side only clears the input box and does not change the variable. Several Input elements may write the same variable; the last applied value wins.
+
+`%XHLM2V7%` to `%XHLM2V12%` are button variables. They start at `0`. A button can add a configured number to one button variable after its action starts.
+
+When a Mode2 variable changes, visible text, text boxes, text-file boxes, tables, and button labels that reference it refresh in the open window.
+
+Each Mode2 variable can also have a rule. When the variable value strictly matches the configured answer, the rule sets one target button to active or inactive. Matching is exact, so spaces and letter case matter. A rule only changes the button state; it does not change the element type or any other setting.
+
+If a token is used but its variable is not enabled, the token is treated as normal text.
 
 Variables can appear next to other text, such as `ABC%XHLM1V1%123`. Variables are for runtime text fields such as paths, arguments, working directory paths, display text, and messages. They are not used in control fields such as `Mode`, `Language`, `Show`, `Type`, `Run`, `UseRelativePath`, `HeightScale`, `Variable`, or `WorkingDirectoryMode`.
 
@@ -147,7 +155,7 @@ Use:
 - `WorkingDirectoryMode=LauncherDir`
 - `WorkingDirectoryMode=Custom`
 
-`WorkingDirectory` is used only when the mode is `Custom`. The final path must be an existing folder.
+`WorkingDirectory` is used only when the mode is `Custom`. It may be absolute, or relative to the EXE folder. If it is still relative after variables and environment variables are expanded, Windows must resolve its real folder inside the EXE folder. The final path must be an existing folder.
 
 ## Splash Image
 
@@ -171,6 +179,8 @@ Mode1 can import one registry file. Mode2 has a registry button type.
 
 The registry file must exist and must end with `.reg`.
 
+Before import, the program writes a temporary UTF-16 LE copy of the `.reg` file and imports that copy. This improves compatibility with older Windows versions and different text editors. The original `.reg` file is not changed. Registry files may be UTF-8, UTF-16 LE, or the system default code page. The maximum size is about 16 MB.
+
 Registry import waits up to 60 seconds. If it finishes in time, the real `reg.exe` result decides success or failure. If it is still running after 60 seconds, the program stops it and treats it as failure.
 
 The program runs with the current user permissions. HKCU usually works without administrator rights. HKLM, HKCR, and other system-level areas usually require running the EXE as administrator.
@@ -186,12 +196,12 @@ Supported element types:
 - `Text`: one single-line text element. It shows up to 512 characters. Longer text is cut silently.
 - `TextBox`: read-only scrolling text written in the INI. Use it for longer notes that are still small enough to keep in the INI.
 - `TextFileBox`: read-only scrolling text loaded from a local text file. UTF-8 is tried first. If the file is not valid UTF-8, the system default code page is used. CRLF and LF line breaks are both supported. File size is up to about 4 MB.
-- `Input`: a text input box. Its value becomes one Mode2 variable during the current run. If several Input elements write the same variable, the later element number wins.
-- `OpenButton`: opens up to five configured files or programs. Set `MinimizeOnClick=1` to also minimize the window after the click.
-- `MessageButton`: shows a message. Keep the message on one INI line and use `\n` for real line breaks. Set `MinimizeOnClick=1` to also minimize the window after the click.
-- `RegButton`: imports a `.reg` file. The file must exist and the final path must end with `.reg`. Mode2 shows success, failure, or timeout messages. Set `MinimizeOnClick=1` to also minimize the window after the click.
+- `Input`: a text input box with a clear button on the left and an apply button on the right. It can write `%XHLM2V1%` to `%XHLM2V6%` during the current run. The value is applied only when the user clicks the apply button.
+- `OpenButton`: opens up to five configured files or programs. `Active=0` makes it disabled at startup. A variable rule can enable or disable it later. `MinimizeOnClick=1` also minimizes the window after the click. `ClickVariable` and `ClickDelta` can change `%XHLM2V7%` to `%XHLM2V12%` after the open action starts.
+- `MessageButton`: shows a message. Keep the message on one INI line and use `\n` for real line breaks. It supports `Active`, variable rules, `MinimizeOnClick`, `ClickVariable`, and `ClickDelta`.
+- `RegButton`: imports a `.reg` file. The file must exist and the final path must end with `.reg`. Mode2 shows success, failure, or timeout messages. It supports `Active`, variable rules, `MinimizeOnClick`, `ClickVariable`, and `ClickDelta`.
 - `Table`: shows a basic CSV file. The first row is the header. Up to 20 columns and 1000 rows are shown. Each cell shows about 256 characters. File size is up to about 4 MB. Commas, quoted fields, escaped quotes, and line breaks inside quoted fields are supported. Invalid quotes make the table blank. Sorting, filtering, editing, formulas, and images are not supported.
-- `CloseButton`: closes the launcher window.
+- `CloseButton`: closes the launcher window. It supports `Active`, variable rules, `ClickVariable`, and `ClickDelta`.
 
 `TextBox`, `TextFileBox`, and `Table` support `HeightScale=1`, `2`, or `3`. Higher values use more screen height. On small or high-DPI screens, too many large elements may make the window taller than the visible screen.
 
@@ -209,3 +219,4 @@ If the config cannot be read, check:
 If you cannot fix the config, back it up first, then delete it. The program will create a default config next time.
 
 This project is licensed under the MIT License.
+
