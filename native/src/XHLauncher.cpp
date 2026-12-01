@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include <list>
+#include <cstring>
 
 #define XHL_MAX_TEXT 4096
 #define XHL_EXPANDED_TEXT_MAX 32767
@@ -1075,32 +1076,27 @@ static BOOL InitContext() {
     return TRUE;
 }
 
-static BOOL BuildTempPathForTarget(const WCHAR* path, WCHAR* out, UINT capacity) {
-    if (!path || !out || capacity == 0) {
-        return FALSE;
+static HANDLE CreateSiblingTempFile(const WCHAR* target, std::wstring& tempPath) {
+    std::wstring directory(target);
+    size_t separator = directory.find_last_of(L"\\/");
+    directory.resize(separator == std::wstring::npos ? 0 : separator + 1);
+    for (UINT attempt = 0; attempt < 8; ++attempt) {
+        GUID id;
+        WCHAR suffix[40];
+        if (FAILED(CoCreateGuid(&id)) || !StringFromGUID2(id, suffix, 40)) {
+            SetLastError(ERROR_CANNOT_MAKE);
+            return INVALID_HANDLE_VALUE;
+        }
+        tempPath = directory + L"xhl";
+        tempPath.append(suffix + 1, 8);
+        tempPath += L".tmp";
+        HANDLE file = CreateFileW(tempPath.c_str(), GENERIC_WRITE, 0, 0, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, 0);
+        if (file != INVALID_HANDLE_VALUE) return file;
+        DWORD error = GetLastError();
+        if (error != ERROR_FILE_EXISTS && error != ERROR_ALREADY_EXISTS) return INVALID_HANDLE_VALUE;
     }
-
-    CopyText(out, capacity, path);
-    AppendText(out, capacity, L".tmp.");
-    AppendUInt(out, capacity, GetCurrentProcessId());
-    if (StrLen(out) + 1 >= capacity) {
-        out[0] = L'\0';
-        return FALSE;
-    }
-    return TRUE;
-}
-
-static BOOL BuildTempPathForTargetString(const std::wstring& path, std::wstring& out) {
-    if (path.empty()) {
-        return FALSE;
-    }
-
-    WCHAR suffix[32];
-    CopyText(suffix, 32, L".tmp.");
-    AppendUInt(suffix, 32, GetCurrentProcessId());
-    out = path;
-    out += suffix;
-    return !out.empty();
+    SetLastError(ERROR_FILE_EXISTS);
+    return INVALID_HANDLE_VALUE;
 }
 
 static BOOL WriteResourceToFileIfMissing(UINT resourceId, const WCHAR* path) {
@@ -1121,13 +1117,8 @@ static BOOL WriteResourceToFileIfMissing(UINT resourceId, const WCHAR* path) {
         return FALSE;
     }
 
-    WCHAR tempPath[XHL_MAX_TEXT];
-    if (!BuildTempPathForTarget(path, tempPath, XHL_MAX_TEXT)) {
-        return FALSE;
-    }
-
-    DeleteFileW(tempPath);
-    HANDLE file = CreateFileW(tempPath, GENERIC_WRITE, 0, 0, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, 0);
+    std::wstring tempPath;
+    HANDLE file = CreateSiblingTempFile(path, tempPath);
     if (file == INVALID_HANDLE_VALUE) {
         return FALSE;
     }
@@ -1137,12 +1128,12 @@ static BOOL WriteResourceToFileIfMissing(UINT resourceId, const WCHAR* path) {
     BOOL flushOk = writeOk && written == size && FlushFileBuffers(file);
     CloseHandle(file);
     if (!flushOk) {
-        DeleteFileW(tempPath);
+        DeleteFileW(tempPath.c_str());
         return FALSE;
     }
 
-    if (!MoveFileExW(tempPath, path, MOVEFILE_WRITE_THROUGH)) {
-        DeleteFileW(tempPath);
+    if (!MoveFileExW(tempPath.c_str(), path, MOVEFILE_WRITE_THROUGH)) {
+        DeleteFileW(tempPath.c_str());
         return FALSE;
     }
 
@@ -1695,9 +1686,17 @@ static void ShowConfigReadFailedMessage() {
     ShowAppMessage(0, message.c_str(), g_displayTitle, TD_ERROR_ICON, MB_ICONERROR);
 }
 
-static void ShowSaveFailedMessage(HWND owner) {
+static void ShowSaveFailedMessage(HWND owner, BOOL changedOnDisk) {
     AppLanguage language = g_editorLanguageCombo ? GraphEditorLanguage() : ReadConfiguredLanguage();
     BOOL chinese = LanguageIsChinese(language);
+    if (changedOnDisk) {
+        ShowAppMessageForLanguage(owner, LocalizedText(language,
+            L"INI 文件已被其他程序修改。请重新打开编辑器后再修改并保存。",
+            L"INI 檔案已被其他程式修改。請重新開啟編輯器後再修改並儲存。",
+            L"The INI file has changed since it was opened. Reopen the editor before making and saving your changes."),
+            g_displayTitle, TD_WARNING_ICON, MB_ICONWARNING, chinese);
+        return;
+    }
     ShowAppMessageForLanguage(owner,
         LocalizedText(language,
             L"配置保存失败。\r\n\r\n请检查 INI 文件是否只读、目录是否有写入权限、磁盘空间是否充足，或文件是否被其他程序占用。", L"配置保存失敗。\r\n\r\n請檢查 INI 文件是否只讀、目錄是否有寫入權限、磁碟空間是否充足，或文件是否被其他程序佔用。",
@@ -2947,7 +2946,25 @@ static BOOL UpdateIniTextValue(std::wstring& iniText, const WCHAR* section, cons
     return TRUE;
 }
 
-static BOOL WriteUtf8TextFileAtomic(const WCHAR* path, const std::wstring& text) {
+static DWORD CheckIniSnapshot(HANDLE file) {
+    LARGE_INTEGER size;
+    if (!GetFileSizeEx(file, &size)) return GetLastError();
+    if (size.QuadPart != g_iniBytesRead) return ERROR_REVISION_MISMATCH;
+    BYTE buffer[16384];
+    DWORD offset = 0;
+    while (offset < g_iniBytesRead) {
+        DWORD remaining = g_iniBytesRead - offset;
+        DWORD count = remaining < sizeof(buffer) ? remaining : (DWORD)sizeof(buffer);
+        DWORD read = 0;
+        if (!ReadFile(file, buffer, count, &read, 0)) return GetLastError();
+        if (read != count || std::memcmp(buffer, g_iniBytes + offset, count) != 0) return ERROR_REVISION_MISMATCH;
+        offset += count;
+    }
+    return ERROR_SUCCESS;
+}
+
+static BOOL WriteUtf8TextFileAtomic(const WCHAR* path, const std::wstring& text, BOOL* changedOnDisk = 0) {
+    if (changedOnDisk) *changedOnDisk = FALSE;
     if (!path || !path[0] || text.length() >= XHL_INI_CHARS) {
         return FALSE;
     }
@@ -2967,12 +2984,7 @@ static BOOL WriteUtf8TextFileAtomic(const WCHAR* path, const std::wstring& text)
     }
 
     std::wstring tempPath;
-    if (!BuildTempPathForTargetString(path, tempPath)) {
-        return FALSE;
-    }
-
-    DeleteFileW(tempPath.c_str());
-    HANDLE file = CreateFileW(tempPath.c_str(), GENERIC_WRITE, 0, 0, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, 0);
+    HANDLE file = CreateSiblingTempFile(path, tempPath);
     if (file == INVALID_HANDLE_VALUE) {
         return FALSE;
     }
@@ -2987,8 +2999,29 @@ static BOOL WriteUtf8TextFileAtomic(const WCHAR* path, const std::wstring& text)
         return FALSE;
     }
 
-    if (!MoveFileExW(tempPath.c_str(), path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    std::wstring lockPath = std::wstring(path) + L".xhl.lock";
+    HANDLE guard = CreateFileW(lockPath.c_str(), GENERIC_WRITE | DELETE, 0, 0, CREATE_NEW,
+        FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, 0);
+    DWORD commitError;
+    if (guard == INVALID_HANDLE_VALUE) {
+        commitError = GetLastError();
+    } else {
+        HANDLE current = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+        if (current == INVALID_HANDLE_VALUE) {
+            commitError = GetLastError();
+        } else {
+            commitError = CheckIniSnapshot(current);
+            CloseHandle(current);
+        }
+        if (commitError == ERROR_SUCCESS && !MoveFileExW(tempPath.c_str(), path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+            commitError = GetLastError();
+        }
+        CloseHandle(guard);
+    }
+    if (commitError != ERROR_SUCCESS) {
         DeleteFileW(tempPath.c_str());
+        if (changedOnDisk) *changedOnDisk = commitError == ERROR_REVISION_MISMATCH;
+        SetLastError(commitError);
         return FALSE;
     }
 
@@ -6320,7 +6353,7 @@ static void GraphWriteText(const WCHAR* section, const WCHAR* key, const WCHAR* 
     }
 }
 
-static BOOL GraphSaveStateToIni() {
+static BOOL GraphSaveStateToIni(BOOL* changedOnDisk = 0) {
     if (!LoadIniText()) {
         return FALSE;
     }
@@ -6440,7 +6473,7 @@ static BOOL GraphSaveStateToIni() {
     if (!ok) {
         return FALSE;
     }
-    return WriteUtf8TextFileAtomic(g_ctx.configPath.c_str(), updated);
+    return WriteUtf8TextFileAtomic(g_ctx.configPath.c_str(), updated, changedOnDisk);
 }
 
 static void GraphDestroyPageControls() {
@@ -6902,8 +6935,9 @@ static void GraphRefreshLanguage(HWND window) {
 static void GraphSaveAndClose(HWND window) {
     GraphReadPageToState();
     GraphReadTopToState(window);
-    if (!GraphSaveStateToIni()) {
-        ShowSaveFailedMessage(window);
+    BOOL changedOnDisk = FALSE;
+    if (!GraphSaveStateToIni(&changedOnDisk)) {
+        ShowSaveFailedMessage(window, changedOnDisk);
         return;
     }
     ExitApplication(window, 0);

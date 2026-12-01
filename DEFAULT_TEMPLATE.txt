@@ -15,7 +15,7 @@
 [Launcher]
 Title=Launcher
 ##Window title for editor mode and window mode. Up to 32 characters.
-Version=1.0.9.0
+Version=1.0.9.1
 ##Text shown after the title. Up to 32 characters. Any text is allowed.
 Language=en-US
 ##UI language. Use one value only: en-US for English, zh-Hans for Simplified Chinese, or zh-Hant for Traditional Chinese.

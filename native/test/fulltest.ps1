@@ -1467,11 +1467,30 @@ SplashUseRelativePath=1
     $publishHantReadme = Join-Path $publishDir 'XHLauncherReadMe.zh-Hant.txt'
     $publishHantReadmeText = if (Test-Path -LiteralPath $publishHantReadme) { Get-Content -LiteralPath $publishHantReadme -Raw -Encoding UTF8 } else { '' }
     Add-Result 'Mode0 zh-Hant uses Traditional Chinese UI and ReadMe' ($editor -ne [IntPtr]::Zero -and $readmeBox -ne [IntPtr]::Zero -and $modeText -eq $expectedHantMode -and $languageText -eq $expectedHantLanguage -and $publishHantReadmeText.Contains($expectedHantTitle) -and $publishHantReadmeText.Contains($expectedHantLanguage)) ($modeText + ' / ' + $languageText)
+    $sibling = $iniPath + '.tmp.' + $proc.Id
+    [IO.File]::WriteAllText($sibling, 'independent file')
     $saveButton = if ($editor -ne [IntPtr]::Zero) { [XhlWin32Test]::GetDlgItem($editor, 3008) } else { [IntPtr]::Zero }
     if ($saveButton -ne [IntPtr]::Zero) { [XhlWin32Test]::Click($saveButton) }
     Wait-For { $proc.HasExited } 5000 | Out-Null
     $savedLanguage = Select-String -LiteralPath $iniPath -Pattern '^Language=' | Select-Object -First 1
     Add-Result 'Mode0 zh-Hant save keeps zh-Hant language value' ($savedLanguage.Line -eq 'Language=zh-Hant') $savedLanguage.Line
+    Stop-CaseProcess $proc
+
+    Add-Result 'Saving leaves existing sibling files intact' ((Test-Path -LiteralPath $sibling) -and [IO.File]::ReadAllText($sibling) -eq 'independent file') $sibling
+
+    $dir = New-CaseDir 'mode0_external_edit'
+    $exe = Copy-CaseExe $dir 'Conflict.exe'
+    $iniPath = Join-Path $dir 'Conflict.ini'
+    Set-Content -LiteralPath $iniPath -Value $ini -Encoding UTF8
+    $proc = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru
+    $editor = Wait-For { [XhlWin32Test]::FindTopWindow($proc.Id, 'XHLauncherGraphEditorWindow', 'EditorHant') } 5000
+    [IO.File]::AppendAllText($iniPath, [Environment]::NewLine + '[Notes]' + [Environment]::NewLine + 'Keep=newer')
+    $expected = [IO.File]::ReadAllBytes($iniPath)
+    $saveButton = [XhlWin32Test]::GetDlgItem($editor, 3008)
+    if ($saveButton -ne [IntPtr]::Zero) { [XhlWin32Test]::PostMessage($saveButton, [XhlWin32Test]::BM_CLICK, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }
+    $warning = Wait-For { [XhlWin32Test]::FindTopWindow($proc.Id, '#32770', $null) } 5000
+    $unchanged = [Convert]::ToBase64String([IO.File]::ReadAllBytes($iniPath)) -eq [Convert]::ToBase64String($expected)
+    Add-Result 'Editor rejects saving over a newer INI' ($warning -ne [IntPtr]::Zero -and $unchanged) $iniPath
     Stop-CaseProcess $proc
 
     # 6. Publish/docs checks.

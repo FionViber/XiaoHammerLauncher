@@ -15,7 +15,7 @@
 [Launcher]
 Title=啟動器
 ##編輯模式和窗口模式使用的窗口標題，最多 32 個字符。
-Version=1.0.9.0
+Version=1.0.9.1
 ##顯示在標題后面的版本文字，最多 32 個字符，可以填寫任意文字。
 Language=zh-Hant
 ##界面語言。en-US 表示英文，zh-Hans 表示簡體中文，zh-Hant 表示繁體中文，可選值是 en-US、zh-Hans 和 zh-Hant。
